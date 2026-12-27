@@ -1,0 +1,57 @@
+import { DiscSelector } from './DiscSelector';
+import { ThrowPanel } from './ThrowPanel';
+import { EnvPanel } from './EnvPanel';
+import { SimControls } from './SimControls';
+
+interface MainPanelProps {
+  onToggleHelp: () => void;
+  isOpen: boolean;
+  setIsOpen: (open: boolean) => void;
+  onSimulate: () => void;
+}
+
+/**
+ * Right-hand control column. Single dark glass theme — the panels float
+ * over the 3D scene.
+ */
+export function MainPanel({ onToggleHelp, isOpen, setIsOpen, onSimulate }: MainPanelProps) {
+  if (!isOpen) {
+    return (
+      <button
+        onClick={() => setIsOpen(true)}
+        className="panel-glass absolute top-4 right-4 z-20 rounded-xl px-3.5 py-2 text-xs font-medium text-zinc-300 hover:text-white transition-colors"
+      >
+        Controls
+      </button>
+    );
+  }
+
+  const toolBtn =
+    'flex-1 rounded-lg px-2 py-1.5 text-[11px] font-medium text-zinc-400 hover:text-white hover:bg-white/[0.07] active:scale-[0.97] transition-all';
+
+  return (
+    <div className="absolute top-4 right-4 bottom-4 w-72 z-20 flex flex-col gap-2 pointer-events-none">
+      {/* Toolbar */}
+      <div className="panel-glass pointer-events-auto rounded-xl px-1.5 py-1 flex items-center gap-0.5">
+        <button onClick={onToggleHelp} className={toolBtn} title="How to play">
+          Help
+        </button>
+        <button onClick={() => setIsOpen(false)} className={toolBtn} title="Hide panel">
+          Hide
+        </button>
+      </div>
+
+      {/* Control sections */}
+      <div className="panel-glass pointer-events-auto flex-1 overflow-y-auto rounded-xl">
+        <DiscSelector />
+        <ThrowPanel />
+        <EnvPanel />
+      </div>
+
+      {/* Primary action */}
+      <div className="panel-glass pointer-events-auto rounded-xl">
+        <SimControls onSimulate={onSimulate} />
+      </div>
+    </div>
+  );
+}

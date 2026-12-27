@@ -1,0 +1,317 @@
+import { useEffect, useMemo } from 'react';
+import {
+  BufferGeometry,
+  Float32BufferAttribute,
+  Color,
+  Vector3,
+  Matrix4,
+  Euler,
+  Quaternion,
+  InstancedMesh,
+  MeshStandardMaterial,
+  DoubleSide,
+  DodecahedronGeometry,
+  IcosahedronGeometry,
+  CylinderGeometry,
+} from 'three';
+import { terrainHeight } from './terrainShape';
+import { fbm2 } from './noise';
+
+function randomStream(seed: number) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+const circle = 2 * Math.PI;
+type Point = [number, number, number];
+class Leaves {
+  positions: number[] = [];
+  colors: number[] = [];
+  face(a: Point, b: Point, c: Point, value: number) {
+    this.positions.push(...a, ...b, ...c);
+    for (let i = 0; i < 3; i++) this.colors.push(value, value, value);
+  }
+  finish() {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
+    g.setAttribute('color', new Float32BufferAttribute(this.colors, 3));
+    g.computeVertexNormals();
+    return g;
+  }
+}
+
+// Each crown is made of bowed fans of needles, with a notched hanging
+// margin and an upward tip. Vary the whorl offset to break concentric rings.
+function spruce(seed: number, far = false) {
+  const rand = randomStream(seed);
+  const g = new Leaves();
+  const tiers = far ? 7 : 13;
+  for (let i = 0; i < tiers; i++) {
+    const t = i / tiers;
+    const h = 0.2 + t * 0.8;
+    const n = far ? 6 : 9;
+    const angle = i * 2.39;
+    for (let j = 0; j < n; j++) {
+      const a = angle + (circle * j) / n;
+      const r = (0.145 + 0.063 * rand()) * Math.pow(1 - t, 0.72);
+      const tint = 0.34 + 0.84 * t + 0.36 * rand();
+      const point = (u: number, w: number, y: number): Point => [
+        r * (u * Math.cos(a) - w * Math.sin(a)),
+        h + y * (1 - t * 0.58),
+        r * (u * Math.sin(a) + w * Math.cos(a)),
+      ];
+      const peak = point(0, 0, 0.165);
+      const left = point(0.68, -0.46, -0.018);
+      const right = point(0.68, 0.46, -0.018);
+      const spine = point(1, 0, -0.045 * rand());
+      g.face(peak, spine, left, tint);
+      g.face(peak, right, spine, tint * 0.86);
+      if (!far) {
+        for (const s of [-1, 1]) {
+          const tip = point(1.05, 0.23 * s, -0.056 * rand() - 0.022);
+          const base = point(0.34, 0, 0.106);
+          g.face(base, tip, spine, tint * 0.88);
+          g.face(base, s < 0 ? left : right, tip, tint * 0.7);
+          g.face(point(0.56, 0.13 * s, 0.042), point(0.91, 0.42 * s, -0.067), tip, tint * 0.73);
+        }
+      }
+    }
+  }
+  return g.finish();
+}
+
+function tuft() {
+  const g = new Leaves(),
+    rand = randomStream(71);
+  for (let i = 0; i < 8; i++) {
+    const x = rand() - 0.5,
+      z = rand() - 0.5,
+      h = 0.35 + rand() * 0.65;
+    const a = rand() * circle,
+      u = 0.034 * Math.sin(a),
+      v = 0.034 * Math.cos(a);
+    g.face([x - u, 0, z - v], [x + u, 0, z + v], [x * 1.52 + 0.22, h, z * 1.46], 0.54 + rand() * 0.7);
+  }
+  return g.finish();
+}
+
+function batch(geometry: BufferGeometry, capacity: number, shadow = true) {
+  const material = new MeshStandardMaterial({
+    roughness: 1,
+    flatShading: true,
+    side: DoubleSide,
+    vertexColors: !!geometry.attributes.color,
+  });
+  const mesh = new InstancedMesh(geometry, material, capacity);
+  mesh.count = 0;
+  mesh.castShadow = shadow;
+  mesh.receiveShadow = true;
+  const m = new Matrix4(),
+    q = new Quaternion(),
+    v = new Vector3(),
+    s = new Vector3(),
+    rot = new Euler();
+  function add(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    color: Color,
+    yaw = 0,
+    tilt = 0,
+    lean = 0,
+  ) {
+    if (mesh.count >= capacity) throw new RangeError('Planting batch capacity exceeded');
+    q.setFromEuler(rot.set(tilt, yaw, lean, 'YXZ'));
+    mesh.setMatrixAt(mesh.count, m.compose(v.set(x, y, z), q, s.set(w, h, d)));
+    mesh.setColorAt(mesh.count++, color);
+  }
+  return { mesh, add };
+}
+
+function plant() {
+  const rand = randomStream(7331);
+  const pick = (palette: string[]) => new Color(palette[Math.floor(rand() * palette.length)]!);
+  const trunks = batch(new CylinderGeometry(0.56, 1, 1, 6), 1800);
+  const firs = [batch(spruce(12), 500), batch(spruce(23), 500), batch(spruce(41, true), 1400, false)];
+  const leaves = batch(new DodecahedronGeometry(1), 2150);
+  const stones = batch(new IcosahedronGeometry(1), 900);
+  const grasses = batch(tuft(), 17500, false);
+  const blooms = batch(new IcosahedronGeometry(1), 2900, false);
+  const pines = ['#244e43', '#285843', '#376756', '#254e41', '#386345', '#203f39'];
+  const birch = ['#ed992b', '#bcb541', '#eda831', '#dc641d', '#c16a22', '#c7b037'];
+  function tree(x: number, z: number, h: number, deciduous = false) {
+    const y = terrainHeight(x, z) - 0.13;
+    if (y < -0.22) return;
+    const width = h * (0.75 + 0.46 * rand());
+    const far = Math.abs(z) > 34 || Math.abs(x) > 90;
+    trunks.add(
+      x,
+      y + 0.35 * h,
+      z,
+      h * 0.014,
+      h * 0.73,
+      h * 0.014,
+      new Color(deciduous ? '#c4b397' : '#493429'),
+    );
+    if (!deciduous) {
+      const tint = pick(pines).multiplyScalar(0.7 + rand() * 0.6);
+      firs[far ? 2 : rand() > 0.5 ? 0 : 1]!.add(
+        x,
+        y,
+        z,
+        width,
+        h,
+        width,
+        tint,
+        rand() * circle,
+        0,
+        (rand() - 0.5) * 0.069,
+      );
+      return;
+    }
+    const tone = pick(birch);
+    for (let k = 0; k < 14; k++) {
+      const a = k * 2.4,
+        r = h * 0.157 * Math.sqrt(1 - k / 14);
+      const radius = h * (0.095 + rand() * 0.089);
+      leaves.add(
+        x + Math.sin(a) * r,
+        y + h * (0.48 + k * 0.032),
+        z + Math.cos(a) * r,
+        radius,
+        radius * 1.34,
+        radius,
+        tone.clone().multiplyScalar(0.42 + (0.68 * k) / 14 + rand() * 0.32),
+        a,
+        rand(),
+      );
+    }
+  }
+  for (let i = 0; i < 1000; i++) {
+    const x = (rand() - 0.5) * 277,
+      z = (rand() - 0.5) * 263;
+    const distance = Math.hypot(x, z);
+    if (distance > 142 || (Math.abs(x) < 105 && Math.abs(z) < 18 + 5 * Math.sin(0.08 * x))) continue;
+    if (z < 0 && z > -86 && x > -90 && x < 82) continue;
+    tree(x, z, 4.2 + rand() * 12, Math.abs(z) < 46 && rand() < 0.16);
+  }
+  // Frame the tee but leave an uninterrupted view over the inlet.
+  for (const [x, z, h, b] of [
+    [-71, -6.9, 8, 0],
+    [-68, -8.7, 4.7, 1],
+    [-65, -9, 8, 0],
+    [-59, -13, 6, 0],
+    [-57, -14, 4, 1],
+    [-49, 13, 9, 1],
+    [-58, 12, 11, 0],
+    [-45, 11, 12, 0],
+    [-21, 13, 8, 1],
+    [9, 14, 10, 1],
+    [-71, 6, 8, 0],
+    [-67, 6, 5.5, 1],
+    [-63, 8, 12, 0],
+    [-70, 8, 13, 0],
+    [-73, 7, 5, 0],
+    [63, -15, 6, 1],
+    [82, -12, 10, 0],
+    [84, -10, 5.5, 1],
+    [90, 11, 7, 1],
+  ] as const)
+    tree(x, z, h, b === 1);
+  for (let i = 0; i < 135; i++) {
+    const x = -82 + rand() * 169,
+      z = (rand() > 0.5 ? 1 : -1) * (10 + rand() * 7.2);
+    if (z < 0 && x < 43) continue;
+    const s = 0.2 + 1.4 * rand();
+    leaves.add(x, 0, z, s, s * 0.62, s, pick(['#535327', '#42532a', '#79632d', '#905023']), rand());
+  }
+  for (let i = 0; i < 720; i++) {
+    const near = i < 130;
+    const x = near ? -82 + rand() * 15 : -98 + rand() * 201;
+    const z = (rand() > 0.5 ? 1 : -1) * (near ? 2.45 + rand() * 6 : 12 + rand() * 20);
+    const y = terrainHeight(x, z);
+    if (y < -0.55) continue;
+    const r = (near ? 0.05 + rand() ** 3 * 0.62 : 0.15 + rand() ** 2 * 1.85) * (z < 0 ? 0.65 : 1);
+    stones.add(
+      x,
+      y,
+      z,
+      r,
+      r * (0.5 + rand() * 0.4),
+      r * 0.78,
+      pick(['#827769', '#695f53', '#716b5c', '#999181']),
+      rand() * circle,
+      rand() * 0.6,
+    );
+  }
+  // Lupines, oat grass and low clover. Bias density toward the tee.
+  for (let i = 0; i < 10600; i++) {
+    const near = i < 6100;
+    const x = near ? -82 + rand() * 21 : -94 + rand() * 186;
+    const z = (rand() - 0.5) * (near ? 20 : 38);
+    const y = terrainHeight(x, z);
+    if (y < -0.28 || (Math.abs(x + 75) < 2.7 && Math.abs(z) < 1.17)) continue;
+    const tall = Math.abs(z) > (near ? 1.38 + Math.max(0, x + 74) * 0.52 : 7) + rand();
+    const patch = fbm2(x * 0.71, z * 0.83, 12, 2);
+    const h = tall ? 0.07 + rand() * 0.51 * patch : 0.028 + rand() * 0.049;
+    const tint = pick(
+      tall ? ['#85832c', '#ccb352', '#7a8835', '#97a545', '#b3913c'] : ['#688439', '#90a94b', '#a1b951'],
+    );
+    grasses.add(x, y - 0.018, z, h * 0.97, h, h, tint, rand() * circle);
+    if (tall && patch > 0.54 && rand() < 0.32) {
+      const col = pick(['#fdd254', '#fff4ce', '#fae6ad', '#b098ea', '#ffb125']);
+      blooms.add(
+        x + h * 0.11,
+        y + h * 0.81,
+        z,
+        h * 0.083,
+        h * (col.b > col.r ? 0.39 : 0.085),
+        h * 0.083,
+        col,
+        0,
+        0.18,
+      );
+    }
+  }
+  // Small clustered patches around the launch area, kept off the mat.
+  for (let i = 0; i < 32; i++) {
+    const x = -76 + rand() * 9;
+    const z = (rand() > 0.5 ? 1 : -1) * (1.55 + rand() * 1.25 + 0.29 * (x + 76));
+    const petal = pick(['#ffc439', '#ffbd27', '#ffe797', '#9f80d2', '#7755a6']);
+    for (let j = 0; j < 20; j++) {
+      const u = x + (rand() - 0.5) * 1.05,
+        v = z + (rand() - 0.5) * 0.51;
+      const h = 0.09 + rand() * 0.21;
+      grasses.add(u, 0, v, 0.2, h, 0.17, pick(['#849827', '#869624', '#6f8929']), rand() * circle);
+      if (j % 2 === 0)
+        blooms.add(u, h * 0.81, v, 0.021, petal.b > petal.r ? 0.074 : 0.018, 0.021, petal, rand(), 0.22);
+    }
+  }
+  return [trunks, ...firs, leaves, stones, grasses, blooms].map((b) => b.mesh);
+}
+
+export function Vegetation() {
+  const meshes = useMemo(() => plant(), []);
+  useEffect(
+    () => () => {
+      for (const mesh of meshes) {
+        mesh.dispose();
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
+    },
+    [meshes],
+  );
+  return (
+    <>
+      {meshes.map((m) => (
+        <primitive key={m.uuid} object={m} />
+      ))}
+    </>
+  );
+}
