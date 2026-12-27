@@ -1,11 +1,22 @@
-import { useState, useEffect } from 'react';
-import { Scene } from '@/scene/Scene';
+import { useState, useEffect, lazy, Suspense } from 'react';
+import { FlightChart } from '@/scene/FlightChart';
 import { MainPanel } from '@/ui/MainPanel';
 import { SimControls } from '@/ui/SimControls';
 import { ResultsPanel } from '@/ui/ResultsPanel';
 import { HelpOverlay } from '@/ui/HelpOverlay';
 import { useAppStore } from '@/store/app-store';
 
+const Scene = lazy(() => import('@/scene/Scene').then((m) => ({ default: m.Scene })));
+function supportsWebGL() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return Boolean(gl);
+  } catch {
+    return false;
+  }
+}
+const show3D = supportsWebGL();
 const compact = window.matchMedia('(width < 900px)');
 type Overlay = 'controls' | 'results' | 'scene';
 function initialOverlay(): Overlay {
@@ -30,12 +41,22 @@ function App() {
   return (
     <div className="flex h-dvh w-screen overflow-hidden bg-zinc-950 relative">
       <div className="flex-1 min-w-0 relative">
-        <Scene
-          trajectories={trajectories}
-          isAnimating={isAnimating}
-          animatingTrajectory={trajectories[0]?.points}
-          onAnimationComplete={stopAnimation}
-        />
+        {show3D ? (
+          <Suspense
+            fallback={
+              <div className="grid h-full place-items-center text-emerald-200">Loading Fjällvik…</div>
+            }
+          >
+            <Scene
+              trajectories={trajectories}
+              isAnimating={isAnimating}
+              animatingTrajectory={trajectories[0]?.points}
+              onAnimationComplete={stopAnimation}
+            />
+          </Suspense>
+        ) : (
+          <FlightChart />
+        )}
 
         <div className="absolute top-4 left-4 select-none pointer-events-none">
           <div className="text-xl font-extrabold tracking-tight leading-none text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)]">
@@ -64,7 +85,7 @@ function App() {
               : 'max-[900px]:hidden'
           }
         >
-          <ResultsPanel />
+          <ResultsPanel show3D={show3D} />
         </div>
         {overlay !== 'controls' && (
           <button
@@ -82,7 +103,7 @@ function App() {
         </div>
       )}
 
-      {showHelp && <HelpOverlay onClose={() => setShowHelp(false)} />}
+      {showHelp && <HelpOverlay show3D={show3D} onClose={() => setShowHelp(false)} />}
     </div>
   );
 }

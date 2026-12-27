@@ -8,7 +8,7 @@ const views = [
   ['overhead', 'Top'],
 ] as const;
 
-export function ResultsPanel() {
+export function ResultsPanel({ show3D }: { show3D: boolean }) {
   const result = useAppStore((s) => s.trajectories[0])!;
   const mode = useAppStore((s) => s.cameraMode),
     setMode = useAppStore((s) => s.setCameraMode);
@@ -17,21 +17,25 @@ export function ResultsPanel() {
   const drift = result.lateralDriftM;
   return (
     <div className="panel-glass rounded-xl p-3 w-64 pointer-events-auto space-y-2.5 text-zinc-200">
-      <div className="grid grid-cols-2 gap-1">
-        <SegItem active={mode === 'goToDisc'} onClick={() => setMode('goToDisc')}>
-          Go to disc
-        </SegItem>
-        <SegItem active={mode === 'goToThrower'} onClick={() => setMode('goToThrower')}>
-          Go to thrower
-        </SegItem>
-      </div>
-      <div className="grid grid-cols-5 gap-1">
-        {views.map(([key, label]) => (
-          <SegItem key={key} active={mode === key} onClick={() => setMode(key)}>
-            {label}
-          </SegItem>
-        ))}
-      </div>
+      {show3D && (
+        <>
+          <div className="grid grid-cols-2 gap-1">
+            <SegItem active={mode === 'goToDisc'} onClick={() => setMode('goToDisc')}>
+              Go to disc
+            </SegItem>
+            <SegItem active={mode === 'goToThrower'} onClick={() => setMode('goToThrower')}>
+              Go to thrower
+            </SegItem>
+          </div>
+          <div className="grid grid-cols-5 gap-1">
+            {views.map(([key, label]) => (
+              <SegItem key={key} active={mode === key} onClick={() => setMode(key)}>
+                {label}
+              </SegItem>
+            ))}
+          </div>
+        </>
+      )}
       <div className="text-center rounded-lg border border-white/10 bg-white/5 py-2">
         <div className="text-[10px] tracking-widest uppercase">Distance</div>
         <strong className="block text-2xl tabular text-emerald-300">

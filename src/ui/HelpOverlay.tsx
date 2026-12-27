@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-export function HelpOverlay({ onClose }: { onClose: () => void }) {
+export function HelpOverlay({ show3D, onClose }: { show3D: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
@@ -26,8 +26,15 @@ export function HelpOverlay({ onClose }: { onClose: () => void }) {
         with different grips to see how spin changes the flight.
       </p>
       <p>
-        Press <strong>Simulate flight</strong> to throw. Drag to orbit and scroll or pinch to zoom.
-        Choose <strong>Follow</strong> under Results to ride along.
+        Press <strong>Simulate flight</strong> to throw.{' '}
+        {show3D ? (
+          <>
+            Drag to orbit and scroll or pinch to zoom. Choose <strong>Follow</strong> under Results to
+            ride along.
+          </>
+        ) : (
+          <>The upper plot shows drift. The lower plot shows height above the ground.</>
+        )}
       </p>
       <p>
         This demo estimates flight until first ground contact on a level field. Trees and water are

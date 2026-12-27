@@ -12,7 +12,7 @@ Settings stay in this browser under `dgdsim-demo:preferences:1`. Reset restores 
 
 ## Local development
 
-Use Bun 1.4.0 and a modern browser with WebGL 2.
+Use Bun 1.4.0 and a modern browser. Browsers without WebGL 2 display the same simulation in overhead and side plots.
 
 ```sh
 bun install --frozen-lockfile
