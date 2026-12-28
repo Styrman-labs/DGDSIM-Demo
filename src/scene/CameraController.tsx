@@ -11,6 +11,7 @@ const pitchLimit = Math.PI / 2 - 0.001;
 
 export function CameraController() {
   const { camera, gl, invalidate } = useThree();
+  const portrait = useThree((s) => s.size.height > s.size.width);
   const mode = useAppStore((s) => s.cameraMode);
   const heading = (useAppStore((s) => s.aimDeg) * Math.PI) / 180;
   const landed = useAppStore((s) => s.isLanded);
@@ -166,7 +167,8 @@ export function CameraController() {
   useEffect(() => {
     if (mode === 'free') return;
     const target = new Vector3(TEE_X, 1.38, 0);
-    const offset = new Vector3(-5.65, 0.88, 1.18).applyAxisAngle(up, -heading);
+    // Leave room for the bottom camera controls on portrait screens.
+    const offset = new Vector3(portrait ? -6.9 : -5.65, 0.88, 1.18).applyAxisAngle(up, -heading);
     if ((mode === 'goToDisc' || mode === 'follow') && landed) {
       target.copy(toWorldPosition(useAppStore.getState().trajectories[0]!.landingPoint));
       offset.set(target.x - BASKET_X, 0, target.z);
@@ -196,7 +198,7 @@ export function CameraController() {
     camera.lookAt(target);
     camera.rotation.reorder('YXZ');
     invalidate();
-  }, [camera, mode, heading, landed, invalidate]);
+  }, [camera, mode, heading, landed, portrait, invalidate]);
 
   useFrame((_, dt) => {
     const state = useAppStore.getState();
