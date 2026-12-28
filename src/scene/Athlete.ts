@@ -15,7 +15,7 @@ import {
   ShaderMaterial,
 } from 'three';
 import type { ThrowType } from '@/physics/types';
-import { delivery, RELEASE, TEE_SURFACE } from './kinematics';
+import { delivery, RELEASE, TEE_SURFACE, type Footwork } from './kinematics';
 import { throwerMirror } from './throwerPose';
 import { getDiscGeometry } from './environment/discGeometry';
 
@@ -453,8 +453,12 @@ export function createAthlete() {
         [0.113, -0.009, 0.056 * s],
       ]);
     for (let i = 0; i < 4; i++)
-      stripe(foot, cream, [0.05 + i * 0.02, 0.028 - 0.012 * i, 0], [0.006, 0.006, 0.065]).rotation.y =
-        0.12;
+      stripe(
+        foot,
+        cream,
+        [0.05 + i * 0.02, 0.028 - 0.012 * i, 0],
+        [0.006, 0.006, 0.065],
+      ).rotation.y = 0.12;
     return { thigh, calf, foot, shadow };
   });
   const disc = group();
@@ -467,8 +471,8 @@ export function createAthlete() {
     bone.scale.y = direction.length();
     bone.quaternion.setFromUnitVectors(up, direction.normalize());
   }
-  function pose(type: ThrowType, t: number, height: number, roll: number) {
-    const p = delivery(type, t, height);
+  function pose(type: ThrowType, t: number, height: number, roll: number, style?: Footwork) {
+    const p = delivery(type, t, height, style);
     root.position.y = TEE_SURFACE;
     root.scale.z = throwerMirror(type);
     hips.position.copy(p.pelvis);

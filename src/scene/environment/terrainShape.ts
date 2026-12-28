@@ -1,5 +1,6 @@
 import { fbm2, smoothstep } from './noise';
 
+export const LAKE_LEVEL_M = -0.52;
 export const CORRIDOR_HALF_WIDTH = 16;
 export function terrainHeight(x: number, z: number) {
   // The simulator's origin and landing plane must remain level.

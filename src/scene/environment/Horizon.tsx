@@ -1,3 +1,4 @@
+import { LAKE_LEVEL_M } from './terrainShape';
 import { useMemo } from 'react';
 import { BufferGeometry, Color, Float32BufferAttribute, DoubleSide } from 'three';
 import { fbm2, smoothstep } from './noise';
@@ -95,7 +96,7 @@ export function Horizon() {
           <meshBasicMaterial vertexColors fog={false} toneMapped={false} side={DoubleSide} />
         </mesh>
       ))}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.52, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, LAKE_LEVEL_M, 0]}>
         <planeGeometry args={[490, 490]} />
         <shaderMaterial
           vertexShader={lakeVert}

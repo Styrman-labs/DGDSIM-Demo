@@ -62,6 +62,7 @@ export {
   massGramsToKg,
   getAeroCoefficients,
   getNeutralCoefficients,
+  polar,
 } from './coefficients';
 
 // ============================================================================
@@ -80,4 +81,4 @@ export {
 // Simulation
 // ============================================================================
 
-export { simulate } from './simulation';
+export { simulate, estimateSpinRpm } from './simulation';

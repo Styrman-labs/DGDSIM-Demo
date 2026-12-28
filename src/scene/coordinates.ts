@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 
-export const TEE_X = -75;
-export const BASKET_X = 75;
+import { TEE_X } from './course';
+export { TEE_X, BASKET_X } from './course';
 
 /** Physics points are relative to the tee: X downrange, Y lateral, Z up. */
 export function toWorldPosition(point: { x: number; y: number; z: number }): Vector3 {

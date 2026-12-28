@@ -1,156 +1,70 @@
-/**
- * Flight numbers to aerodynamic coefficients mapping.
- * Implements Hummel/Crowther-style model with flight numbers (Speed, Glide, Turn, Fade)
- * mapping to aerodynamic force and moment coefficients.
- * Physical basis: disc behaves as small airfoil with gyroscopic effects.
- */
-
 import type { FlightNumbers, AeroCoefficients, ModifierParams } from './types';
 
-// ============================================================================
-// Base coefficient values (from literature / empirical fitting)
-// ============================================================================
+// Generic golf-disc priors. Scales from Kamaruddin (2011), table 5.6 / fig. 5.9,
+// adjusted for free flight. These are NOT measured curves for named molds.
+// Angles in radians throughout. See docs/flight-model.md for fits and limits.
+const profiles = [
+  // speed, CL0 (glide 4), dCL/dα, CD0, d²CD/dα² / 2, dCm/dα (fade 2)
+  [1, 0.165, 2.52, 0.083, 1.94, 0.11],
+  [3, 0.157, 2.5, 0.072, 1.85, 0.12],
+  [5, 0.126, 2.41, 0.061, 1.78, 0.15],
+  [8, 0.119, 2.34, 0.05, 1.75, 0.19],
+  [11, 0.095, 2.5, 0.045, 1.35, 0.15],
+  [14, 0.091, 2.39, 0.041, 1.32, 0.16],
+] as const;
 
-const NEUTRAL_CL0 = 0.35;
-const NEUTRAL_CL_ALPHA = 1.2;
-const NEUTRAL_CD0 = 0.08;
-const NEUTRAL_CD_ALPHA = 0.4; // Reduce induced drag somewhat
-const NEUTRAL_CM_ALPHA = 0.15; // Positive! Frisbees are statically unstable in pitch.
-
-// ============================================================================
-// Modifier scaling factors
-// ============================================================================
-
-const DOME_CL_SCALE = 1.12;
-const DOME_CM_SCALE = 1.25;
-const WORN_CD_SCALE = 0.92;
-const WORN_CM_SHIFT = -0.015;
-
-const TPE_CM_SHIFT = -0.008;
-const TPE_CD_SCALE = 1.03;
-const TPU_CM_SHIFT = 0.005;
-const TPU_CD_SCALE = 0.98;
-
-// ============================================================================
-// Flight number to coefficient mappers
-// ============================================================================
-
-/**
- * Map Speed (1–14) to baseline parasitic drag CD0.
- * Higher speed numbers indicate discs with sharper rims, meaning LESS drag.
- * Range: ~0.15 (speed 1, putters) to ~0.06 (speed 14, ultra-distance)
- */
-export function speedToCD0(speed: number): number {
-  const t = (speed - 1) / 13;
-  return 0.15 - t * 0.09;
+function interpolate(speed: number, column: 1 | 2 | 3 | 4 | 5) {
+  const s = Math.min(14, Math.max(1, speed));
+  const i = profiles.findIndex((row) => row[0] >= s);
+  const a = profiles[Math.max(0, i - 1)]!,
+    b = profiles[i]!;
+  return i === 0 ? b[column] : a[column] + ((b[column] - a[column]) * (s - a[0])) / (b[0] - a[0]);
 }
 
-/**
- * Map Glide (1–7) to baseline lift CL0, considering Speed.
- * Base lift: putter (speed 1) -> 0.45. Driver (speed 14) -> 0.25.
- * Glide acts as a modifier on this base. Say glide 4 is baseline.
- */
-export function glideToCL0(glide: number, speed: number): number {
-  const speedT = (speed - 1) / 13;
-  const baseLift = 0.30 - speedT * 0.15; // Putter ~0.30, Driver ~0.15
-  const glideDelta = (glide - 4) * 0.03;
-  return baseLift + glideDelta;
-}
-
-/**
- * Map Turn (-5 to +1) to baseline pitching moment CM0.
- * Negative turn = understable = negative CM0 (disc pitches down, causing precession turn).
- */
-export function turnToCM0(turn: number): number {
-  const t = (turn + 5) / 6; // Normalize turn -5..+1 to 0..1
-  return -0.02 + t * 0.03; // -5 -> -0.05, 0 -> 0.01, +1 -> 0.01
-}
-
-/**
- * Map Fade (0–5) to pitching moment slope CM_alpha.
- * Frisbees have a POSITIVE CM_alpha (center of pressure forward of CG).
- * Higher fade means stronger pitch-up moment as speed drops (positive alpha), causing strong fade (left roll).
- */
-export function fadeToCMAlpha(fade: number): number {
-  const t = fade / 5; // Normalize to 0–1
-  return 0.10 + t * 0.25; // 0 -> 0.05, 5 -> 0.25
-}
-
-// ============================================================================
-// Modifier application
-// ============================================================================
-
-export function massGramsToKg(weightG: number): number {
-  return weightG / 1000;
-}
-
-function applyDomeModifier(coeffs: AeroCoefficients, modifiers: ModifierParams): AeroCoefficients {
-  if (!modifiers.pronouncedDome) return coeffs;
-  return {
-    ...coeffs,
-    CL0: coeffs.CL0 * DOME_CL_SCALE,
-    CM0: coeffs.CM0 * DOME_CM_SCALE,
-  };
-}
-
-function applyWornModifier(coeffs: AeroCoefficients, modifiers: ModifierParams): AeroCoefficients {
-  if (!modifiers.wornIn) return coeffs;
-  return {
-    ...coeffs,
-    CD0: coeffs.CD0 * WORN_CD_SCALE,
-    CM0: coeffs.CM0 + WORN_CM_SHIFT,
-  };
-}
-
-function applyPlasticModifier(coeffs: AeroCoefficients, modifiers: ModifierParams): AeroCoefficients {
-  if (modifiers.plasticType === 'TPE') {
-    return {
-      ...coeffs,
-      CM0: coeffs.CM0 + TPE_CM_SHIFT,
-      CD0: coeffs.CD0 * TPE_CD_SCALE,
-    };
-  }
-  if (modifiers.plasticType === 'TPU') {
-    return {
-      ...coeffs,
-      CM0: coeffs.CM0 + TPU_CM_SHIFT,
-      CD0: coeffs.CD0 * TPU_CD_SCALE,
-    };
-  }
-  return coeffs;
-}
-
-// ============================================================================
-// Main interface
-// ============================================================================
+export const speedToCD0 = (speed: number) => interpolate(speed, 3);
+export const glideToCL0 = (glide: number, speed: number) =>
+  interpolate(speed, 1) + 0.013 * (glide - 4);
+export const turnToCM0 = (turn: number, speed = 8) =>
+  -0.003 + turn * 0.004 - 0.0012 * Math.max(0, Math.min(3, speed - 8));
+export const fadeToCMAlpha = (fade: number, speed = 8) =>
+  interpolate(speed, 5) * (0.5 + 0.25 * fade);
+export const massGramsToKg = (weightG: number) => weightG / 1000;
 
 export function getAeroCoefficients(
-  flight: FlightNumbers,
-  modifiers: ModifierParams
+  { speed, glide, turn, fade }: FlightNumbers,
+  { pronouncedDome, wornIn, plasticType }: ModifierParams,
 ): AeroCoefficients {
-  let coeffs: AeroCoefficients = {
-    CL0: glideToCL0(flight.glide, flight.speed),
-    CL_alpha: NEUTRAL_CL_ALPHA,
-    CD0: speedToCD0(flight.speed),
-    CD_alpha: NEUTRAL_CD_ALPHA,
-    CM0: turnToCM0(flight.turn),
-    CM_alpha: fadeToCMAlpha(flight.fade),
+  // Wear tends to increase turn and soften the finish. Small offsets only:
+  // a material label or dome alone does not determine a disc's stability.
+  const wear = wornIn ? 1 : 0;
+  return {
+    CL0: glideToCL0(glide, speed) + (pronouncedDome ? 0.009 : 0),
+    CL_alpha: interpolate(speed, 2),
+    CD0: speedToCD0(speed) + (pronouncedDome ? 0.001 : 0),
+    CD_alpha: interpolate(speed, 4),
+    CM0: turnToCM0(turn, speed) - 0.0025 * wear - (plasticType === 'TPE' ? 0.0007 : 0),
+    CM_alpha: fadeToCMAlpha(fade, speed) * (1 - 0.12 * wear),
   };
-
-  coeffs = applyDomeModifier(coeffs, modifiers);
-  coeffs = applyWornModifier(coeffs, modifiers);
-  coeffs = applyPlasticModifier(coeffs, modifiers);
-
-  return coeffs;
 }
 
 export function getNeutralCoefficients(): AeroCoefficients {
+  return getAeroCoefficients(
+    { speed: 5, glide: 4, turn: 0, fade: 1 },
+    { weightG: 175, wornIn: false, pronouncedDome: false, plasticType: 'TPU' },
+  );
+}
+
+/** Attached-flow fit near release, blended into a separated-flow approximation
+ * past 15°. Avoid runaway linear lift and moment when a disc stalls or tumbles. */
+export function polar(c: AeroCoefficients, alpha: number) {
+  const sin = Math.sin(alpha);
+  const blend = Math.min(1, Math.max(0, (Math.abs(alpha) - Math.PI / 12) / (Math.PI / 9)));
+  const attached = 1 - blend * blend * (3 - 2 * blend);
   return {
-    CL0: NEUTRAL_CL0,
-    CL_alpha: NEUTRAL_CL_ALPHA,
-    CD0: NEUTRAL_CD0,
-    CD_alpha: NEUTRAL_CD_ALPHA,
-    CM0: 0,
-    CM_alpha: NEUTRAL_CM_ALPHA,
+    lift: attached * (c.CL0 + c.CL_alpha * alpha) + (1 - attached) * 1.2 * sin * Math.cos(alpha),
+    // Minimum drag near -3 degrees. CD0 is the value at zero incidence.
+    drag:
+      attached * (c.CD0 + c.CD_alpha * alpha * (alpha + 0.1)) + (1 - attached) * 1.2 * sin * sin,
+    moment: attached * (c.CM0 + c.CM_alpha * alpha),
   };
 }
