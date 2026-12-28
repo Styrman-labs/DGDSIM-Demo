@@ -51,7 +51,9 @@ function App() {
           <path d="M12 32Q24 28 45 32Q27 31 12 34Z" fill="#ffb745" />
         </svg>
         <div>
-          <h1>DGDSIM</h1>
+          <h1>
+            DGDSIM<span>-Demo</span>
+          </h1>
           <p>
             Fjällvik <span>·</span> 150 m
           </p>
@@ -59,6 +61,23 @@ function App() {
         <button title="How to use the simulator" aria-label="Help" onClick={() => setHelp(true)}>
           ?
         </button>
+        <div className="glass demo-note">
+          <div>
+            <strong>Free to use</strong> · Full simulator in development
+          </div>
+          {show3D && (
+            <div className="camera-guide">
+              <span className="key-guide">
+                <kbd>W</kbd>
+                <kbd>A</kbd>
+                <kbd>S</kbd>
+                <kbd>D</kbd>
+                Move the camera
+              </span>
+              <span className="touch-guide">Drag to look around · Pinch to move</span>
+            </div>
+          )}
+        </div>
       </header>
       <MainPanel
         isOpen={controls}

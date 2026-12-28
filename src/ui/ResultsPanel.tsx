@@ -126,8 +126,7 @@ export function ResultsPanel({ show3D }: { show3D: boolean }) {
       {show3D && (
         <>
           <p className="hint">
-            WASD move <i>·</i> Space / Shift up &amp; down <i>·</i> Drag to look <i>·</i> Click to
-            aim
+            Space / Shift up &amp; down <i>·</i> Drag to look <i>·</i> Click to aim
           </p>
           <Cameras />
         </>

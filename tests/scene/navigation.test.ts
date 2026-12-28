@@ -18,7 +18,7 @@ describe('Fjällvik camera', () => {
       return p.sub(initial);
     };
     const f = step(-Math.PI / 2, 60, 'KeyW');
-    expect(f.x).toBeGreaterThan(9);
+    expect(f.x).toBeCloseTo(15.45);
     expect(f.z).toBeCloseTo(0);
     expect(step(-Math.PI / 2, 30, 'KeyD').z).toBeCloseTo(f.x);
     expect(step(-Math.PI / 2, 30, 'KeyA').z).toBeCloseTo(-f.x);
@@ -26,6 +26,13 @@ describe('Fjällvik camera', () => {
     expect(step(0, 60, 'KeyD', 'KeyW').length()).toBeCloseTo(f.x);
     expect(step(0, 60, 'Space').y).toBeGreaterThan(0);
     expect(step(0, 60, 'ShiftLeft').y).toBeLessThan(0);
+  });
+  it('speeds up WASD even at altitude without changing vertical controls', () => {
+    const p = new Vector3(0, 150, 0);
+    fly(p, 0, new Set(['KeyW']), 0.1);
+    expect(p.z).toBeCloseTo(-9.6);
+    fly(p, 0, new Set(['Space']), 0.1);
+    expect(p.y).toBeCloseTo(156.4);
   });
   it('limits movement above the land, water and perimeter even after long idle frames', () => {
     const p = new Vector3(-33, 0, -52);

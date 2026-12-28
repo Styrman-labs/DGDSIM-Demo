@@ -36,8 +36,9 @@ export function fly(position: Vector3, yaw: number, keys: ReadonlySet<string>, d
   const stride =
     (Math.min(dt, 0.1) * MathUtils.clamp(9 + position.y * 0.65, 9, 64)) /
     Math.max(1, Math.hypot(f, r, u));
-  position.x += (r * Math.cos(yaw) - f * Math.sin(yaw)) * stride;
-  position.z -= (r * Math.sin(yaw) + f * Math.cos(yaw)) * stride;
+  const horizontalStride = stride * 1.5;
+  position.x += (r * Math.cos(yaw) - f * Math.sin(yaw)) * horizontalStride;
+  position.z -= (r * Math.sin(yaw) + f * Math.cos(yaw)) * horizontalStride;
   position.y += u * stride;
   return constrainCamera(position);
 }
