@@ -21,7 +21,8 @@ export function HelpOverlay({ show3D, onClose }: { show3D: boolean; onClose: () 
         Pick a disc profile or use <strong>Edit ratings</strong> to enter the four numbers on your
         disc. Tap the {show3D ? 'fairway' : 'overhead plot'} to set your initial direction. Use the
         aim slider’s arrow keys for 0.1° adjustments or center on the basket. The dashed line shows
-        your heading. Wind and spin can carry the disc off that line.
+        your heading. Wind and spin can carry the disc off that line. Turn on{' '}
+        <strong>Preview</strong> to see the prediction as you adjust settings.
       </p>
       <p>
         RH and LH select your throwing hand. BH means backhand and FH means forehand.

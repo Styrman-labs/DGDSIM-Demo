@@ -14,7 +14,13 @@ async function play(webgl) {
       hasTouch: !webgl,
     });
     const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('pageerror', (e) => {
+      console.error(e);
+      errors.push(e.message);
+    });
+    page.on('console', (m) => {
+      if (m.type() === 'error') console.error(m.text().slice(0, 400));
+    });
     // No network access or running server needed. Only serve our static build.
     await page.route('**/*', (route) => {
       const url = new URL(route.request().url());
@@ -33,6 +39,7 @@ async function play(webgl) {
       await page.getByTestId('aim-reticle').waitFor();
       await page.locator('canvas').click({ position: { x: 595, y: 370 } });
       assert.ok(Number(await aim.inputValue()) > 0);
+      console.log('Selected WebGL heading', await aim.inputValue());
       await button('Putter').click();
     } else {
       const target = page.locator('rect[cursor="crosshair"]');
@@ -48,7 +55,12 @@ async function play(webgl) {
     await button('Skip to landing').waitFor();
     assert.equal(await carry.count(), 0);
     // Allow slower software rendering on a hosted runner.
-    await carry.waitFor({ timeout: 120000 });
+    try {
+      await carry.waitFor({ timeout: 60000 });
+    } catch (e) {
+      console.error('Playback stalled', await page.locator('body').innerText());
+      throw e;
+    }
     console.log(webgl ? 'WebGL' : 'Mobile plot', await page.getByRole('status').innerText());
     if (webgl) {
       await button('Go to disc').click();
@@ -66,6 +78,12 @@ async function play(webgl) {
     assert.equal(await carry.innerText(), original);
     await button('Aim left').click();
     assert.equal(await carry.count(), 0);
+    if (webgl) {
+      await button('Preview off').click();
+      await page.getByText('Preview · carry').waitFor();
+      await button('Preview on').click();
+      await page.getByTestId('landing-marker').waitFor({ state: 'detached' });
+    }
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

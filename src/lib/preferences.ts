@@ -32,6 +32,7 @@ export type Camera =
 export type Preferences = Record<keyof typeof limits, number> & {
   throwType: ThrowType;
   releaseMode: 'typical' | 'fixed';
+  previewFlight: boolean;
   wornIn: boolean;
   pronouncedDome: boolean;
   plasticType: 'TPU' | 'TPE';
@@ -41,6 +42,7 @@ export type Preferences = Record<keyof typeof limits, number> & {
 export const defaults: Preferences = {
   aimDeg: 0,
   releaseMode: 'typical',
+  previewFlight: false,
   wornIn: false,
   pronouncedDome: false,
   plasticType: 'TPU',
@@ -81,6 +83,7 @@ export function readPreferences(raw: string | null): Preferences {
       next.releaseMode = data.releaseMode;
     else if (data.releaseMode === undefined && data.velocityMps === next.velocityMps)
       next.releaseMode = 'fixed';
+    if (typeof data.previewFlight === 'boolean') next.previewFlight = data.previewFlight;
     if (typeof data.wornIn === 'boolean') next.wornIn = data.wornIn;
     if (typeof data.pronouncedDome === 'boolean') next.pronouncedDome = data.pronouncedDome;
     if (data.plasticType === 'TPU' || data.plasticType === 'TPE')

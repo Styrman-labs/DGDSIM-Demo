@@ -2,11 +2,15 @@
 
 Throw a disc on Fjällvik, a fictional 150 m practice hole. [Open the simulator](https://sim.discgolf.social).
 
-Choose a putter, midrange, fairway driver or distance driver. Edit the four flight ratings to try another disc. Change your grip, release angle or wind and watch the predicted line update. Use **Simulate flight** to throw, **Follow** to move with the disc and **Orbit** to look around.
+Pick a disc, then tap the fairway or overhead plot to aim. The dashed line marks the initial direction. Use the aim slider for 0.1° adjustments or center on the basket. Set launch angle separately. Press **Simulate flight** to throw. The trail appears as the disc flies. Switch on **Preview** for immediate feedback while editing settings. After landing, check the carry, distance to the basket and miss direction. **Follow** rides along and **Go to disc** looks toward the basket from the landing spot.
+
+**Typical shot** treats speed as your distance drive and scales down the release for shorter shots. **Fixed speed** holds the same release across discs. Use **Advanced throw** to set measured rpm. Disc setup, wind and air density are adjustable.
+
+See [Flight model and field checks](docs/flight-model.md) for the assumptions, equations, tracked throws, limitations and a data collection guide.
 
 ## Scope
 
-The demo models one flight at a time until the disc reaches a level landing plane. Ratings are representative profiles. Distances are estimates. Trees, water and the basket are visual references. The player animation illustrates the release and does not model individual biomechanics.
+The demo models one flight at a time up to first ground or water contact on Fjällvik. Ratings are representative profiles. Distances are estimates. Trees, structures and the basket are visual references. Skips and rolls are excluded. The player animation illustrates the release and does not model individual biomechanics.
 
 Settings stay in this browser under `dgdsim-demo:preferences:1`. Reset restores the defaults. The simulator still works when storage is disabled. It has no login, account backend, advertising, checkout or tracking scripts.
 
@@ -26,6 +30,8 @@ bun run lint
 bun run test
 bun run build
 ```
+
+Run `bun scripts/benchmark.ts` to compare classes and measured throws on a flat field. After building, `bun run test:browser` checks the mobile plot and desktop WebGL controls with installed Google Chrome and Node.js 20 or newer. It serves the local build inside the test without starting a server.
 
 The Vite build needs no environment variables. Only the contents of `dist` belong on the website.
 

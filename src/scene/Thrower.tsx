@@ -25,14 +25,14 @@ export function Thrower(props: AnimatedDiscProps) {
   useEffect(() => invalidate(), [invalidate, flight, isAnimating]);
   useEffect(() => () => rig.dispose(), [rig]);
   useFrame((_, dt) => {
+    // Discard the first delta after an idle demand-rendered frame. Subsequent
+    // deltas are real elapsed time, even on a slow GPU.
     if (!isAnimating || previous.current !== flight) clockRef.current = 0;
+    else clockRef.current += dt;
     previous.current = flight;
-    if (isAnimating && flight.points.length > 1) {
-      clockRef.current += Math.min(0.08, dt);
-      invalidate();
-    }
-    const t = landed ? RELEASE + 1.1 : clockRef.current;
-    if (t < RELEASE + 1.25) {
+    if (isAnimating && flight.points.length > 1) invalidate();
+    const t = landed ? RELEASE + 1.1 : Math.min(RELEASE + 1.1, clockRef.current);
+    if (clockRef.current <= RELEASE + 1.1 + dt) {
       rig.pose(type, t, flight.points[0]!.z, localRoll(type, hyzer), style);
       const n = flight.normals[0]!;
       const local = new Vector3(n.x, n.z, n.y).applyAxisAngle(up, aim);

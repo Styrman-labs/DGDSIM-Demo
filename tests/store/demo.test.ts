@@ -7,7 +7,7 @@ import {
   readPreferences,
   savePreferences,
 } from '@/lib/preferences';
-import { flight, useAppStore } from '@/store/app-store';
+import { flight, showResult, useAppStore } from '@/store/app-store';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -85,6 +85,17 @@ describe('Guest demo', () => {
 });
 
 describe('Shot setup and gameplay', () => {
+  it('previews on request, hides the prediction during playback and leaves the real result visible', () => {
+    const actions = useAppStore.getState();
+    expect(showResult(useAppStore.getState())).toBe(false);
+    actions.setThrow({ previewFlight: true });
+    expect(showResult(useAppStore.getState())).toBe(true);
+    expect(useAppStore.getState().isLanded).toBe(false);
+    actions.launch();
+    expect(showResult(useAppStore.getState())).toBe(false);
+    actions.stopAnimation();
+    expect(showResult(useAppStore.getState())).toBe(true);
+  });
   it('splits the contribution of technique from equal-speed aerodynamics', () => {
     const typical = discs.map((d) => flight({ ...defaults, ...d }));
     const fixed = discs.map((d) => flight({ ...defaults, ...d, releaseMode: 'fixed' }));

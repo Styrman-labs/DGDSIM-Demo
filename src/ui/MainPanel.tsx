@@ -1,3 +1,4 @@
+import { useAppStore } from '@/store/app-store';
 import { DiscSelector } from './DiscSelector';
 import { ThrowPanel } from './ThrowPanel';
 import { EnvPanel } from './EnvPanel';
@@ -15,6 +16,9 @@ interface MainPanelProps {
  * over the 3D scene.
  */
 export function MainPanel({ onToggleHelp, isOpen, setIsOpen, onSimulate }: MainPanelProps) {
+  const preview = useAppStore((s) => s.previewFlight);
+  const active = useAppStore((s) => s.isAnimating);
+  const setThrow = useAppStore((s) => s.setThrow);
   if (!isOpen) {
     return (
       <button
@@ -35,6 +39,15 @@ export function MainPanel({ onToggleHelp, isOpen, setIsOpen, onSimulate }: MainP
       <div className="panel-glass pointer-events-auto rounded-xl px-1.5 py-1 flex items-center gap-0.5">
         <button onClick={onToggleHelp} className={toolBtn} title="How to play">
           Help
+        </button>
+        <button
+          className={toolBtn + (preview ? ' text-emerald-300 bg-white/10' : '')}
+          aria-pressed={preview}
+          disabled={active}
+          title="Show the predicted flight while adjusting settings"
+          onClick={() => setThrow({ previewFlight: !preview })}
+        >
+          {preview ? 'Preview on' : 'Preview off'}
         </button>
         <button onClick={() => setIsOpen(false)} className={toolBtn} title="Hide panel">
           Hide

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { SIM_DT_S } from '@/physics/constants';
-import { useAppStore } from '@/store/app-store';
+import { showResult, useAppStore } from '@/store/app-store';
 import { aimAt, HOLE_M, surfaceHeightM } from './course';
 
 export function FlightChart() {
   const result = useAppStore((s) => s.trajectories[0])!;
   const active = useAppStore((s) => s.isAnimating);
-  const landed = useAppStore((s) => s.isLanded);
+  const landed = useAppStore(showResult);
   const aim = useAppStore((s) => s.aimDeg);
   const setThrow = useAppStore((s) => s.setThrow);
   const stop = useAppStore((s) => s.stopAnimation);

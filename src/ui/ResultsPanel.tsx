@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store/app-store';
+import { showResult, useAppStore } from '@/store/app-store';
 import { basketMiss, HOLE_M, landingSurface } from '@/scene/course';
 import { SegItem } from './Seg';
 const views = [
@@ -16,6 +16,7 @@ export function ResultsPanel({ show3D }: { show3D: boolean }) {
   const saved = useAppStore((s) => s.storageAvailable);
   const reset = useAppStore((s) => s.reset);
   const landed = useAppStore((s) => s.isLanded);
+  const visible = useAppStore(showResult);
   const active = useAppStore((s) => s.isAnimating);
   const drift = result.lateralDriftM;
   const miss = basketMiss(result.landingPoint);
@@ -48,7 +49,7 @@ export function ResultsPanel({ show3D }: { show3D: boolean }) {
           </div>
         </>
       )}
-      {!landed ? (
+      {!visible ? (
         <div className="text-center rounded-lg border border-white/10 bg-white/5 py-3 text-xs">
           <div className="text-amber-200 font-semibold mb-1">Basket · {HOLE_M} m</div>
           {active ? 'Throw in progress…' : 'The dashed line shows your aim.'}
@@ -56,7 +57,9 @@ export function ResultsPanel({ show3D }: { show3D: boolean }) {
       ) : (
         <>
           <div className="text-center rounded-lg border border-white/10 bg-white/5 py-2">
-            <div className="text-[10px] tracking-widest uppercase">Carry</div>
+            <div className="text-[10px] tracking-widest uppercase">
+              {landed ? 'Carry' : 'Preview · carry'}
+            </div>
             <strong className="block text-2xl tabular text-emerald-300">
               {result.totalDistanceM.toFixed(1)} m
             </strong>

@@ -2,7 +2,7 @@ import { Boathouse } from './environment/Boathouse';
 import { Canvas } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
 import { Suspense, useRef } from 'react';
-import { useAppStore } from '@/store/app-store';
+import { showResult, useAppStore } from '@/store/app-store';
 import { AimLine } from './AimLine';
 import { Terrain } from './environment/Terrain';
 import { TeePad } from './environment/TeePad';
@@ -80,7 +80,7 @@ function SceneLighting() {
 export function Scene() {
   const flight = useAppStore((s) => s.trajectories[0])!;
   const isAnimating = useAppStore((s) => s.isAnimating);
-  const isLanded = useAppStore((s) => s.isLanded);
+  const isLanded = useAppStore(showResult);
   const stop = useAppStore((s) => s.stopAnimation);
   const clock = useRef(0);
 

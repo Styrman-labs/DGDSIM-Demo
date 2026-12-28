@@ -25,6 +25,10 @@ interface State extends Preferences {
   stopAnimation: () => void;
 }
 
+export function showResult(s: State) {
+  return s.isLanded || (s.previewFlight && !s.isAnimating);
+}
+
 export function flight(s: Preferences): Flight {
   return { ...simulateThrow(s, surfaceHeightM), id: 'flight', color: '#34e897', isSelected: false };
 }
