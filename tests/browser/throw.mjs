@@ -33,6 +33,13 @@ async function play(webgl) {
     });
     await page.goto('https://demo.invalid/');
     const button = (name) => page.getByRole('button', { name, exact: true });
+    await page.getByRole('heading', { name: 'DGDSIM-Demo', exact: true }).waitFor();
+    const notice = page.locator('.demo-note');
+    await notice.waitFor();
+    assert.match(await notice.innerText(), /Free to use.*Full simulator in development/);
+    assert.equal(await notice.getByText('Move the camera', { exact: false }).isVisible(), webgl);
+    if (webgl)
+      assert.deepEqual(await notice.locator('kbd').allTextContents(), ['W', 'A', 'S', 'D']);
     const aim = page.getByRole('slider', { name: 'Aim angle' });
     const result = page.getByRole('status');
     // On software WebGL an entire throw can finish between two Playwright
@@ -160,6 +167,9 @@ async function play(webgl) {
       await button('Reset').click();
       await page.setViewportSize({ width: 390, height: 844 });
       await button('Controls').waitFor();
+      await notice.waitFor();
+      const bounds = await notice.boundingBox();
+      assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 390);
       await capture('mobile-tee');
     }
     assert.deepEqual(errors, []);

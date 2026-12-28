@@ -90,6 +90,63 @@ main[data-view='course']::after {
 .wordmark span {
   color: var(--accent);
 }
+.demo-note {
+  position: absolute;
+  top: calc(100% + 13px);
+  left: 0;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space));
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  text-shadow: none;
+}
+.demo-note strong {
+  color: var(--accent);
+}
+.camera-guide {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+.camera-guide span {
+  color: inherit;
+}
+.key-guide {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.key-guide kbd {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  background: #ffffff10;
+  border: 1px solid #ffffff42;
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  color: #ffce82;
+  font:
+    700 12px system-ui,
+    sans-serif;
+}
+.key-guide kbd:last-child {
+  margin-right: 6px;
+}
+.touch-guide {
+  display: none;
+}
+@media (pointer: coarse) {
+  .key-guide {
+    display: none;
+  }
+  .touch-guide {
+    display: block;
+  }
+}
 .wordmark button {
   pointer-events: auto;
   background: #0c202672;
@@ -426,6 +483,14 @@ main[data-controls='true'] .plot {
   .wordmark {
     gap: 8px;
   }
+  .demo-note {
+    top: calc(100% + 10px);
+    padding: 8px 11px;
+    font-size: 12px;
+  }
+  main[data-controls='true'] .demo-note {
+    display: none;
+  }
   .wordmark h1 {
     font-size: 19px;
   }
@@ -490,6 +555,23 @@ main[data-controls='true'] .plot {
     display: none;
   }
 }
+@media (width<370px) {
+  .wordmark {
+    gap: 5px;
+  }
+  .wordmark h1 {
+    font-size: 16px;
+  }
+  .wordmark > svg {
+    width: 26px;
+  }
+  .open-settings {
+    padding-inline: 10px;
+  }
+  .demo-note {
+    font-size: 11px;
+  }
+}
 @media (height<550px) {
   .settings {
     top: 10px;
@@ -506,9 +588,9 @@ main[data-controls='true'] .plot {
     display: none;
   }
   .plot {
-    padding: 52px 0 60px;
+    padding: 104px 0 60px;
   }
   .plot svg {
-    max-height: calc(100dvh - 130px);
+    max-height: calc(100dvh - 184px);
   }
 }
