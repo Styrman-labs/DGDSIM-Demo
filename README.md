@@ -2,7 +2,7 @@
 
 Throw a disc on Fjällvik, a fictional 150 m practice hole. [Open the simulator](https://sim.discgolf.social).
 
-Choose a putter, midrange, fairway driver or distance driver. Set drive speed, hyzer or anhyzer, and headwind or tailwind. The right-handed backhand scales the release speed and footwork for each profile. The demo fixes disc weight at 175 g and launch elevation at 8°.
+Choose a putter, midrange, fairway driver or distance driver. Set drive speed, hyzer or anhyzer, and headwind or tailwind. The right-handed backhand scales the release speed and footwork for each profile. Flight starts at the disc in the animated hand, with release height set by footwork. The demo fixes disc weight at 175 g and launch elevation at 8°.
 
 Click the fairway or overhead plot to aim. The dashed line marks the initial heading. Adjust the aim slider for fine control or click its readout to center on the basket. Use **Preview flight** to compare changes, then **Simulate flight** for an animated throw. Carry and distance to the basket refer to first contact.
 

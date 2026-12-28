@@ -1,3 +1,4 @@
+import { handHeightM } from './height';
 import {
   airDensityFromConditions,
   getAeroCoefficients,
@@ -18,7 +19,7 @@ export function simulateThrow(s: Preferences, surfaceHeightM?: SimParams['surfac
       hyzerRad: s.hyzerAngleDeg * radians,
       launchAngleRad: s.launchAngleDeg * radians,
       noseAngleRad: s.noseAngleDeg * radians,
-      throwHeightM: s.releaseHeightM,
+      throwHeightM: handHeightM(s.throwType, release.style),
       spinMultiplier: release.spinMultiplier,
       spinRpm: release.spinRpm,
       throwType: s.throwType,
