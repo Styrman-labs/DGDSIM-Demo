@@ -44,7 +44,7 @@ describe('Physics validation', () => {
     expect(rho).toBeLessThan(1.25);
   });
 
-  it('mirror symmetry: LHBH mirrors RHBH lateral drift (gyro term must use |spin|)', () => {
+  it('mirror symmetry: LHBH mirrors RHBH lateral drift', () => {
     const flight: FlightNumbers = { speed: 9, glide: 5, turn: -1, fade: 2 };
     const rhbh = simulate(makeThrow({ throwType: 'RHBH' }), makeParams(flight));
     const lbhb = simulate(makeThrow({ throwType: 'LHBH' }), makeParams(flight));

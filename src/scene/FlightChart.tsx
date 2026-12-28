@@ -1,41 +1,69 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { SIM_DT_S } from '@/physics/constants';
 import { useAppStore } from '@/store/app-store';
+import { aimAt, HOLE_M, surfaceHeightM } from './course';
 
 export function FlightChart() {
   const result = useAppStore((s) => s.trajectories[0])!;
   const active = useAppStore((s) => s.isAnimating);
+  const landed = useAppStore((s) => s.isLanded);
+  const aim = useAppStore((s) => s.aimDeg);
+  const setThrow = useAppStore((s) => s.setThrow);
   const stop = useAppStore((s) => s.stopAnimation);
   const plan = useRef<SVGCircleElement>(null);
   const side = useRef<SVGCircleElement>(null);
-  const { points } = result;
+  const topPath = useRef<SVGPolylineElement>(null);
+  const sidePath = useRef<SVGPolylineElement>(null);
+  const { points, hangTimeS } = result;
+
   const plot = useMemo(() => {
-    const xMax = 25 * Math.ceil(points.reduce((max, p) => Math.max(max, p.x), 50) / 25);
-    const lateral = 5 * Math.ceil(points.reduce((max, p) => Math.max(max, Math.abs(p.y)), 10) / 5);
-    const height = 5 * Math.ceil(Math.max(5, result.maxHeightM) / 5);
+    const xMax = 25 * Math.ceil(points.reduce((max, p) => Math.max(max, p.x), HOLE_M + 10) / 25);
+    const xMin = 25 * Math.floor(points.reduce((min, p) => Math.min(min, p.x), 0) / 25);
+    const lateral = 5 * Math.ceil(points.reduce((max, p) => Math.max(max, Math.abs(p.y)), 25) / 5);
+    const height = 5 * Math.ceil(Math.max(10, result.maxHeightM) / 5);
+    const x = (meters: number) => 58 + (600 * (meters - xMin)) / (xMax - xMin);
+    const top = (meters: number) => 123 + (72 * meters) / lateral;
+    const minHeight = -1;
+    const elevation = (m: number) => 447 - (144 * (m - minHeight)) / (height - minHeight);
     const xy = points.map((p) => ({
-      x: 58 + (600 * p.x) / xMax,
-      top: 123 + (72 * p.y) / lateral,
-      y: 447 - (144 * p.z) / height,
+      x: x(p.x),
+      top: top(p.y),
+      y: elevation(p.z),
     }));
-    const line = (axis: 'top' | 'y') =>
-      xy
-        .filter((_, i) => !(i % 4) || i === points.length - 1)
-        .map((p) => p.x.toFixed(2) + ',' + p[axis].toFixed(2))
-        .join(' ');
-    return { xy, lateral, height, xMax, top: line('top'), side: line('y') };
+    const line = (axis: 'top' | 'y') => xy.map((p) => p.x.toFixed(2) + ',' + p[axis].toFixed(2));
+    const ground = points
+      .filter((_, i) => i % 10 === 0 || i === points.length - 1)
+      .map((p) => [x(p.x), elevation(surfaceHeightM(p.x, p.y))].join(','))
+      .join(' ');
+    return {
+      xy,
+      ground,
+      elevation,
+      lateral,
+      height,
+      xMax,
+      xMin,
+      x,
+      top,
+      plan: line('top'),
+      side: line('y'),
+    };
   }, [points, result.maxHeightM]);
+
   useEffect(() => {
     if (!active) return;
     let frame = 0;
     const start = performance.now();
     function draw(now: number) {
-      const idx = Math.max(0, Math.floor((now - start) / (SIM_DT_S * 1000)));
-      if (idx >= plot.xy.length) {
+      const elapsed = Math.max(0, (now - start) / 1000);
+      if (elapsed >= hangTimeS) {
         stop();
         return;
       }
+      const idx = Math.floor(elapsed / SIM_DT_S);
       const p = plot.xy[idx]!;
+      topPath.current?.setAttribute('points', plot.plan.slice(0, idx + 1).join(' '));
+      sidePath.current?.setAttribute('points', plot.side.slice(0, idx + 1).join(' '));
       plan.current?.setAttribute('cx', String(p.x));
       plan.current?.setAttribute('cy', String(p.top));
       side.current?.setAttribute('cx', String(p.x));
@@ -44,17 +72,19 @@ export function FlightChart() {
     }
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [plot, active, stop]);
+  }, [plot, active, stop, hangTimeS]);
+
   const last = plot.xy[plot.xy.length - 1]!;
+  const slope = Math.tan((aim * Math.PI) / 180);
+  const end = Math.min(HOLE_M, plot.lateral / Math.abs(slope));
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-[#102322] px-4 min-[900px]:pl-[278px] min-[900px]:pr-[318px]">
+    <div className="absolute inset-0 flex items-center justify-center bg-[#102322] px-4 pt-36 pb-20 min-[900px]:pl-[278px] min-[900px]:pr-[318px] min-[900px]:pb-4">
       <div className="w-full max-w-[970px]">
-        <div className="mb-4 text-xs text-emerald-200">Flight analysis · 2D</div>
         <svg
           viewBox="0 0 680 500"
-          className="w-full max-h-[70dvh]"
+          className="w-full max-h-[calc(100dvh-15rem)]"
           role="img"
-          aria-label="Overhead flight and height plotted against distance from the tee in metres"
+          aria-label="Overhead flight and height plotted against downrange distance in metres"
         >
           <g fill="#eafff7" fontSize="18" fontWeight="600">
             <text x="58" y="24">
@@ -78,7 +108,7 @@ export function FlightChart() {
                     textAnchor="middle"
                     fontSize="16"
                   >
-                    {(plot.xMax * t) / 4} m
+                    {plot.xMin + ((plot.xMax - plot.xMin) * t) / 4} m
                   </text>
                 </g>
               ))}
@@ -97,23 +127,66 @@ export function FlightChart() {
             <text x="48" y="307">
               {plot.height} m
             </text>
-            <text x="48" y="447">
+            <text x="48" y={plot.elevation(0)}>
               0
             </text>
           </g>
+          <path d={`M58 ${plot.elevation(0)}H658`} stroke="#79918e" strokeDasharray="5 6" />
+          {landed && <polyline points={plot.ground} fill="none" stroke="#90a65a" strokeWidth="2" />}
           <path d="M58 123H658" stroke="#79918e" strokeDasharray="5 6" />
-          <g fill="none" stroke="#4fe0b0" strokeWidth="4" strokeLinejoin="round">
-            <polyline points={plot.top} />
-            <polyline points={plot.side} />
+          <line
+            x1={plot.x(0)}
+            y1="123"
+            x2={plot.x(end)}
+            y2={plot.top(slope * end)}
+            stroke="#ffd076"
+            strokeWidth="2"
+            strokeDasharray="8 6"
+          />
+          <circle cx={plot.x(HOLE_M)} cy="123" r="8" fill="none" stroke="#ffd076" strokeWidth="3" />
+          <text x={plot.x(HOLE_M)} y="101" textAnchor="middle" fill="#ffd076" fontSize="15">
+            Basket
+          </text>
+          {(active || landed) && (
+            <g fill="none" stroke="#4fe0b0" strokeWidth="4" strokeLinejoin="round">
+              <polyline ref={topPath} points={landed ? plot.plan.join(' ') : ''} />
+              <polyline ref={sidePath} points={landed ? plot.side.join(' ') : ''} />
+            </g>
+          )}
+          <g key={active ? 'moving' : 'resting'} fill="#ffb344" stroke="#102322" strokeWidth="2">
+            <circle
+              ref={plan}
+              r="8"
+              cx={landed ? last.x : plot.x(0)}
+              cy={landed ? last.top : 123}
+            />
+            <circle
+              ref={side}
+              r="8"
+              cx={landed ? last.x : plot.x(0)}
+              cy={landed ? last.y : plot.xy[0]!.y}
+            />
           </g>
-          <g fill="#ffb344" stroke="#102322" strokeWidth="2">
-            <circle ref={plan} r="8" cx={active ? 58 : last.x} cy={active ? 123 : last.top} />
-            <circle ref={side} r="8" cx={active ? 58 : last.x} cy={active ? plot.xy[0]!.y : last.y} />
-          </g>
+          {!active && (
+            <rect
+              x="58"
+              y="51"
+              width="600"
+              height="144"
+              fill="transparent"
+              cursor="crosshair"
+              onClick={(event) => {
+                const b = event.currentTarget.getBoundingClientRect();
+                const x =
+                  plot.xMin + ((event.clientX - b.left) / b.width) * (plot.xMax - plot.xMin);
+                const y = ((event.clientY - b.top) / b.height - 0.5) * 2 * plot.lateral;
+                const aimDeg = aimAt(x, y);
+                if (aimDeg !== null) setThrow({ aimDeg });
+              }}
+            />
+          )}
         </svg>
-        <p className="text-xs text-zinc-300">
-          WebGL 2 is unavailable. You can still change your throw and play the flight here.
-        </p>
+        <p className="text-xs text-zinc-300">2D view · WebGL 2 unavailable</p>
       </div>
     </div>
   );

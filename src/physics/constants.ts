@@ -3,7 +3,7 @@
  * These values are used throughout the physics calculations.
  */
 
-/** Disc radius in meters (~27cm diameter) */
+/** Disc radius in meters (nominal) */
 export const DISC_RADIUS_M = 0.106; // ~21.2cm diameter for golf discs
 
 /** Disc diameter in meters */
@@ -33,9 +33,6 @@ export const STANDARD_PRESSURE_PA = 101325;
 /** Standard gravity (used in barometric formula), m/s² */
 export const GRAVITY_BAROMETRIC = 9.80665;
 
-/** Air molar mass, kg/mol (for barometric formula) */
-export const AIR_MOLAR_MASS = 0.0289644;
-
 /** Simulation timestep, milliseconds */
 export const SIM_DT_MS = 5;
 
@@ -45,27 +42,16 @@ export const SIM_DT_S = SIM_DT_MS / 1000;
 /** Maximum simulation iterations (5ms * 8000 = 40 seconds) */
 export const MAX_SIM_ITERATIONS = 8000;
 
-/** Default disc mass, grams (PDGA regulation minimum) */
+/** Default disc mass, grams */
 export const DEFAULT_DISC_MASS_G = 175;
 
 /** Default disc mass, kilograms */
 export const DEFAULT_DISC_MASS_KG = DEFAULT_DISC_MASS_G / 1000;
 
-/**
- * Moment of inertia for disc (flat cylinder rotating about vertical axis).
- * Formula: J = (1/2) * m * r²
- * @param massKg Mass in kilograms
- * @returns Moment of inertia in kg·m²
- */
-export function momentOfInertia(massKg: number): number {
-  return 0.5 * massKg * DISC_RADIUS_M * DISC_RADIUS_M;
+/** Rim-weighted golf disc, axial moment in kg m². Override for a measured mold. */
+export function momentOfInertia(massKg: number, radiusM = DISC_RADIUS_M): number {
+  return 0.66 * massKg * radiusM ** 2;
 }
 
-/** Velocity threshold below which lift/drag become negligible, m/s */
-export const VELOCITY_THRESHOLD = 0.1;
-
-/** Spin decay factor per timestep (empirical) */
-export const SPIN_DECAY_FACTOR = 0.9985;
-
-/** Base spin rate, revolutions per second at 1x multiplier */
-export const BASE_SPIN_RPS = 80;
+/** Exponential spin loss per second, independent of integration step. */
+export const SPIN_LOSS_PER_S = 0.008;

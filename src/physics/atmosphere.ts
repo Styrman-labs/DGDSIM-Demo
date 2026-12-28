@@ -9,7 +9,6 @@ import {
   STANDARD_TEMP_K,
   TEMPERATURE_LAPSE_RATE,
   GRAVITY_BAROMETRIC,
-  AIR_MOLAR_MASS,
   GAS_CONSTANT_DRY_AIR,
   GAS_CONSTANT_VAPOR,
 } from './constants';
@@ -30,13 +29,13 @@ export function saturationVaporPressure(tempKelvin: number): number {
 /**
  * Calculate atmospheric pressure at given altitude using barometric formula.
  * Assumes standard atmosphere with temperature lapse rate in troposphere.
- * Formula: P = P0 * (1 - L*h/T0)^(g*M/(R*L))
+ * Formula: P = P0 * (1 - L*h/T0)^(g/(Rd*L))
  * @param altitudeM Altitude above sea level in meters
  * @returns Pressure in Pascals
  */
 export function pressureAtAltitude(altitudeM: number): number {
   const tempRatio = 1 - (TEMPERATURE_LAPSE_RATE * altitudeM) / STANDARD_TEMP_K;
-  const exponent = (GRAVITY_BAROMETRIC * AIR_MOLAR_MASS) / (GAS_CONSTANT_DRY_AIR * TEMPERATURE_LAPSE_RATE);
+  const exponent = GRAVITY_BAROMETRIC / (GAS_CONSTANT_DRY_AIR * TEMPERATURE_LAPSE_RATE);
   return STANDARD_PRESSURE_PA * Math.pow(tempRatio, exponent);
 }
 

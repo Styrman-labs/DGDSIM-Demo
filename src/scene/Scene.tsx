@@ -1,7 +1,9 @@
 import { Boathouse } from './environment/Boathouse';
 import { Canvas } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
-import { Suspense, useMemo } from 'react';
+import { Suspense, useRef } from 'react';
+import { useAppStore } from '@/store/app-store';
+import { AimLine } from './AimLine';
 import { Terrain } from './environment/Terrain';
 import { TeePad } from './environment/TeePad';
 import { Basket } from './environment/Basket';
@@ -14,22 +16,6 @@ import { FlightPaths } from './FlightPaths';
 import { Thrower } from './Thrower';
 import { CameraController } from './CameraController';
 import { BASKET_X, TEE_X } from '@/scene/coordinates';
-
-export interface TrajectoryInput {
-  id: string;
-  points: { x: number; y: number; z: number }[];
-  color: string;
-  isSelected: boolean;
-  landingPoint: { x: number; y: number; z: number };
-}
-
-interface SceneProps {
-  trajectories?: TrajectoryInput[];
-  isAnimating?: boolean;
-  animatingTrajectory?: { x: number; y: number; z: number }[];
-  onAnimationComplete?: () => void;
-  onSelectTrajectory?: (id: string) => void;
-}
 
 // Sun direction matches the sky shader's uSunDir uniform.
 const SUN_POSITION: [number, number, number] = SUN.clone().multiplyScalar(180).toArray();
@@ -91,36 +77,18 @@ function SceneLighting() {
   );
 }
 
-export function Scene({
-  trajectories = [],
-  isAnimating = false,
-  animatingTrajectory = [],
-  onAnimationComplete,
-  onSelectTrajectory,
-}: SceneProps) {
-  // Map to FlightPaths format
-  const flightPathData = useMemo(
-    () =>
-      trajectories.map((t, i) => ({
-        id: t.id,
-        points: t.points,
-        color: t.color,
-        isSelected: t.isSelected,
-        landingPoint: t.landingPoint,
-        opacity: Math.max(0.1, 1 - (trajectories.length - 1 - i) * 0.15),
-      })),
-    [trajectories],
-  );
-
-  const animatingId = isAnimating
-    ? trajectories.find((t) => t.points === animatingTrajectory)?.id
-    : undefined;
+export function Scene() {
+  const flight = useAppStore((s) => s.trajectories[0])!;
+  const isAnimating = useAppStore((s) => s.isAnimating);
+  const isLanded = useAppStore((s) => s.isLanded);
+  const stop = useAppStore((s) => s.stopAnimation);
+  const clock = useRef(0);
 
   return (
     <Canvas
       frameloop="demand"
       camera={{
-        position: [-79.65, 1.65, 0.23],
+        position: [-79.65, 2.25, 0],
         fov: 50,
         near: 0.1,
         far: 1200,
@@ -151,19 +119,14 @@ export function Scene({
         <group position={[TEE_X, 0, 0]}>
           <TeePad />
 
-          <FlightPaths
-            trajectories={flightPathData}
-            animatingId={animatingId}
-            onSelect={onSelectTrajectory}
-          />
+          <AimLine />
+          {(isAnimating || isLanded) && (
+            <FlightPaths flight={flight} clock={clock} landed={isLanded} />
+          )}
           <Suspense fallback={null}>
             <DistanceMarkers maxDistance={150} interval={20} />
           </Suspense>
-          <Thrower
-            trajectoryPoints={animatingTrajectory}
-            isAnimating={isAnimating}
-            onComplete={onAnimationComplete}
-          />
+          <Thrower flight={flight} isAnimating={isAnimating} onComplete={stop} clock={clock} />
         </group>
       </Suspense>
 

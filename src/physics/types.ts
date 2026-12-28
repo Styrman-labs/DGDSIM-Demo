@@ -10,9 +10,9 @@ export interface Vec3 {
   z: number;
 }
 
-/** Flight number characteristics (PDGA standard) */
+/** Manufacturer flight ratings, meaningful mainly within a product line */
 export interface FlightNumbers {
-  /** Speed: 1–14 (higher = more parasitic drag) */
+  /** Speed: 1–14 (higher generally means a sharper, lower-drag rim) */
   speed: number;
   /** Glide: 1–7 (higher = more lift) */
   glide: number;
@@ -22,7 +22,7 @@ export interface FlightNumbers {
   fade: number;
 }
 
-/** Aerodynamic coefficients from Hummel/Crowther model */
+/** Aerodynamic coefficients for the attached-flow regime (radians) */
 export interface AeroCoefficients {
   /** Lift coefficient at zero angle of attack */
   CL0: number;
@@ -30,7 +30,7 @@ export interface AeroCoefficients {
   CL_alpha: number;
   /** Drag coefficient at zero angle of attack (parasitic drag) */
   CD0: number;
-  /** Quadratic drag coefficient (dCD/dα²) */
+  /** Quadratic drag coefficient (half d²CD/dα²) */
   CD_alpha: number;
   /** Pitching moment coefficient at zero angle of attack */
   CM0: number;
@@ -58,9 +58,9 @@ export type PlasticType = 'TPE' | 'TPU';
 export interface ModifierParams {
   /** Weight in grams (default 175) */
   weightG: number;
-  /** Pronounced dome increases lift but decreases stability */
+  /** Pronounced dome, a small lift and drag adjustment */
   pronouncedDome: boolean;
-  /** Worn-in reduces drag but affects moment characteristics */
+  /** Worn-in shifts the pitching moment */
   wornIn: boolean;
   /** Plastic type affects stability and wear behavior */
   plasticType: PlasticType;
@@ -95,13 +95,15 @@ export interface ThrowConfig {
   throwHeightM: number;
   /** Spin rate multiplier (e.g. 0.5 = less, 1 = normal, 1.5 = more) */
   spinMultiplier: number;
+  /** Optional measured magnitude in rpm overrides the estimated spin. */
+  spinRpm?: number;
   /** Throw type: determines spin direction (RHBH, RHFH, LHBH, LHFH) */
   throwType: ThrowType;
   /**
    * Off-axis torque / wobble factor (0–1).
    * 0 = perfectly clean release (no wobble)
    * 1 = maximum wobble (very poor release, significant OAT)
-   * Wobble bleeds spin energy and reduces effective stability.
+   * Wobble approximates additional early drag and spin loss.
    */
   wobble: number;
 }
@@ -112,23 +114,31 @@ export interface SimParams {
   coeffs: AeroCoefficients;
   /** Disc mass in kilograms */
   massKg: number;
+  /** Optional geometry and axial inertia for independently measured discs. */
+  radiusM?: number;
+  inertiaKgM2?: number;
   /** Air density in kg/m³ */
   rho: number;
   /** Wind configuration */
   wind: WindConfig;
   /** Ground elevation at landing zone, meters above tee (positive = uphill) */
   groundElevationM: number;
+  /** Optional surface height in the fixed course frame, overriding the plane. */
+  surfaceHeightM?: (x: number, y: number) => number;
 }
 
 /** Complete flight simulation result */
 export interface SimulationResult {
   /** Array of (x, y, z) positions along flight path, meters */
   points: Vec3[];
-  /** Total distance traveled downrange, meters */
+  /** Unit normals (same course frame as points) and signed spin at each sample. */
+  normals: Vec3[];
+  spinRadPerSec: number[];
+  /** Horizontal carry from release to first contact, meters */
   totalDistanceM: number;
   /** Maximum height reached, meters */
   maxHeightM: number;
-  /** Lateral drift from intended heading, meters (positive = right for RHBH) */
+  /** Lateral drift from intended heading, meters (positive = right of aim) */
   lateralDriftM: number;
   /** Total flight time, seconds */
   hangTimeS: number;

@@ -12,8 +12,16 @@ export function localRoll(type: ThrowType, hyzerDeg: number) {
   return MathUtils.degToRad(hyzerDeg) * (type.endsWith('FH') ? 1 : -1);
 }
 
-export function flightFraction(time: number, samples: number) {
-  return MathUtils.clamp((time - RELEASE) / (Math.max(1, samples - 1) * SIM_DT_S), 0, 1);
+/** Fractional sample index normalized to [0,1]. Ground contact may cut the last step short. */
+export function flightFraction(time: number, samples: number, duration = (samples - 1) * SIM_DT_S) {
+  const elapsed = time - RELEASE;
+  if (elapsed <= 0) return 0;
+  if (elapsed >= duration || samples < 2) return 1;
+  const fullSteps = samples - 2;
+  const tail = elapsed - fullSteps * SIM_DT_S;
+  const index =
+    tail <= 0 ? elapsed / SIM_DT_S : fullSteps + tail / (duration - fullSteps * SIM_DT_S);
+  return index / (samples - 1);
 }
 
 /** Two-bone IK. The pole picks the plane and the positive bend direction.
@@ -30,7 +38,16 @@ function hinge(root: Vector3, tip: Vector3, pole: Vector3, a: number, b: number)
 
 // Animate a right-handed local skeleton. The parent reflects all joints for lefties.
 // Release is pinned to physics (0, releaseHeight, 0), relative to the tee.
-export function delivery(type: ThrowType, time: number, releaseHeight: number) {
+export type Footwork = 'standstill' | 'step' | 'drive' | 'manual';
+export function delivery(
+  type: ThrowType,
+  time: number,
+  releaseHeight: number,
+  style: Footwork = 'manual',
+) {
+  // Scale the reach-back and stride, keeping the release fixed at the throw line.
+  // Narrow the stance to keep both legs in reach throughout the swing. The standstill keeps both feet planted.
+  const stride = style === 'standstill' ? 0 : style === 'step' ? 0.55 : 1;
   const fore = type.endsWith('FH');
   const load = smoothstep(time, 0.04, 0.62);
   const step = smoothstep(time, 0.36, 0.91);
@@ -39,12 +56,12 @@ export function delivery(type: ThrowType, time: number, releaseHeight: number) {
   const whip = MathUtils.clamp((time - 0.84) / (RELEASE - 0.84), 0, 1) ** 2;
   const finish = smoothstep(time, RELEASE, 1.52);
   const settle = smoothstep(time, 1.55, 2.1);
-  const push = load - uncoil;
+  const push = (load - uncoil) * (0.55 + 0.45 * stride);
   const dip = (1 - smoothstep(releaseHeight, 0.3, 1.1)) * (uncoil - finish);
   const high = smoothstep(releaseHeight, 1.1, 1.8) * (uncoil - finish);
   const lean = 0.12 + 0.14 * push + 0.7 * dip + 0.18 * finish - 0.11 * settle;
   const pelvis = new Vector3(
-    -0.77 - 0.21 * load + 0.22 * step + 0.25 * uncoil + 0.09 * finish,
+    -0.76 + (-0.01 - 0.21 * load + 0.22 * step) * stride + 0.25 * uncoil + 0.09 * finish,
     0.935 - 0.068 * push - 0.065 * step - 0.34 * dip + 0.055 * high + 0.056 * finish,
     (fore ? -0.51 : 0.38) + (fore ? 0.1 : -0.19) * (uncoil - finish),
   );
@@ -71,13 +88,13 @@ export function delivery(type: ThrowType, time: number, releaseHeight: number) {
   if (fore) {
     hand
       .set(-0.46, 1.08, -0.06)
-      .lerp(new Vector3(-1.32, 1.46, 0.11), load)
+      .lerp(new Vector3(-1.04 - 0.28 * stride, 1.46, 0.11), load)
       .lerp(new Vector3(-0.67, 1.08, 0.27), uncoil)
       .lerp(goal, whip);
   } else {
     hand
       .set(-0.72, 1.24, -0.003)
-      .lerp(new Vector3(-1.47, 1.18, -0.16), load)
+      .lerp(new Vector3(-1.13 - 0.34 * stride, 1.18, -0.16), load)
       .lerp(new Vector3(-0.68, 1.21, -0.19), smoothstep(time, 0.67, 0.91))
       .lerp(goal, whip);
   }
@@ -95,7 +112,9 @@ export function delivery(type: ThrowType, time: number, releaseHeight: number) {
   const elbowBend = samplePose(type, Math.min(1, time / 1.26), lead);
   // Keep the elbow ahead of the wrist as the backhand circles the shoulder.
   const arm = hand.clone().sub(shoulder);
-  const pole = fore ? new Vector3(-0.96, -0.55, 0.09) : new Vector3(-arm.z, -0.24, arm.x).normalize();
+  const pole = fore
+    ? new Vector3(-0.96, -0.55, 0.09)
+    : new Vector3(-arm.z, -0.24, arm.x).normalize();
   pole.addScaledVector(lead, elbowBend * 0.22);
   const elbow = hinge(shoulder, hand, pole, 0.325, 0.322);
   const freeHand = local(0.21, 0.045, -0.275)
@@ -114,15 +133,17 @@ export function delivery(type: ThrowType, time: number, releaseHeight: number) {
   const legs = ([1, -1] as const).map((side) => {
     const plant = fore ? side === -1 : side === 1;
     const hip = new Vector3(0, -0.015, side * 0.098).applyAxisAngle(up, hipYaw).add(pelvis);
-    const pivot = finish * (plant ? 0.92 : 1.55);
+    const pivot = finish * (plant ? 0.92 : 1.55) * (0.3 + 0.7 * stride);
     const roll = smoothstep(time, 0.75, RELEASE) * (1 - finish);
-    const lift = plant ? 0.078 * Math.sin(Math.PI * step) : 0.27 * finish - 0.21 * settle + 0.117 * roll;
+    const lift =
+      stride *
+      (plant ? 0.078 * Math.sin(Math.PI * step) : 0.27 * finish - 0.21 * settle + 0.117 * roll);
     const ankle = new Vector3(
       plant
-        ? (fore ? -0.526 : -0.477) + (fore ? 0.281 : 0.232) * step
-        : -1.057 + 0.227 * finish + 0.16 * settle,
+        ? lerp(-0.42, -0.245 - (fore ? 0.281 : 0.232) * (1 - step), stride)
+        : lerp(-0.76, -1.057 + 0.227 * finish + 0.16 * settle, stride),
       0.088 + lift,
-      (fore ? -0.48 : 0.44) + side * 0.144 + (plant ? 0 : (fore ? 1 : -1) * 0.35 * finish),
+      (fore ? -0.48 : 0.44) + side * 0.144 + (plant ? 0 : (fore ? 1 : -1) * 0.35 * finish * stride),
     );
     const footYaw = (plant ? (fore ? 0.32 : 1.22) : fore ? 1.12 : 1.7) - pivot;
     const knee = hinge(
@@ -132,7 +153,13 @@ export function delivery(type: ThrowType, time: number, releaseHeight: number) {
       0.466,
       0.45,
     );
-    return { hip, knee, ankle, footYaw, tilt: plant ? 0 : -0.4 * finish + 0.29 * settle - 0.66 * roll };
+    return {
+      hip,
+      knee,
+      ankle,
+      footYaw,
+      tilt: plant ? 0 : stride * (-0.4 * finish + 0.29 * settle - 0.66 * roll),
+    };
   });
   const held = hand.clone().add(new Vector3(0.085, 0, fore ? -0.078 : -0.073));
   const headYaw = 0.12 + 0.35 * push + 0.34 * (yaw - 1.1);

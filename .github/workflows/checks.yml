@@ -22,3 +22,5 @@ jobs:
       - run: bun run lint
       - run: bun run test
       - run: bun run build
+      - run: bun run test:browser
+        timeout-minutes: 4

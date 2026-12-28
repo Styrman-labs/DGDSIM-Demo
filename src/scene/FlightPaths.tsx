@@ -1,26 +1,21 @@
-import { Line } from '@react-three/drei';
-import { useMemo } from 'react';
+import { Html, Line } from '@react-three/drei';
+import { useFrame } from '@react-three/fiber';
+import { useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
+import type { LineSegments2 } from 'three-stdlib';
+import type { SimulationResult } from '@/physics/types';
 import { getDiscGeometry } from './environment/discGeometry';
-import { BASKET_X, TEE_X } from '@/scene/coordinates';
-
-interface TrajectoryData {
-  id: string;
-  points: { x: number; y: number; z: number }[];
-  color: string;
-  isSelected: boolean;
-  landingPoint: { x: number; y: number; z: number };
-  opacity?: number;
-}
+import { HOLE_M, landingSurface, surfaceHeightM } from './course';
+import { flightFraction } from './kinematics';
 
 interface FlightPathsProps {
-  trajectories: TrajectoryData[];
-  animatingId?: string;
-  onSelect?: (id: string) => void;
+  flight: SimulationResult & { color: string };
+  clock: RefObject<number>;
+  landed: boolean;
 }
 
 /** Basket position in flight-path local coordinates (tee group origin). */
-const BASKET_LOCAL = new THREE.Vector2(BASKET_X - TEE_X, 0);
+const BASKET_LOCAL = new THREE.Vector2(HOLE_M, 0);
 
 /**
  * Small pennant planted just in front of a landed disc, pointing toward the
@@ -45,11 +40,11 @@ function LandingFlag({
     // Degenerate at the basket's feet — plant the flag flat-facing +X.
     const dir = len > 0.01 ? toBasket.divideScalar(len) : new THREE.Vector2(1, 0);
     return {
-      position: [landingPoint[0] + dir.x * 0.32, 0, landingPoint[2] + dir.y * 0.32] as [
-        number,
-        number,
-        number,
-      ],
+      position: [
+        landingPoint[0] + dir.x * 0.32,
+        surfaceHeightM(landingPoint[0] + dir.x * 0.32, landingPoint[2] + dir.y * 0.32),
+        landingPoint[2] + dir.y * 0.32,
+      ] as [number, number, number],
       // Rotate the flag plane so its +X points along dir.
       yaw: Math.atan2(-dir.y, dir.x),
     };
@@ -94,88 +89,82 @@ function toThree(p: { x: number; y: number; z: number }): [number, number, numbe
   return [p.x, p.z, p.y];
 }
 
-export function FlightPaths({ trajectories, onSelect, animatingId }: FlightPathsProps) {
-  const pathsData = useMemo(() => {
-    return trajectories.map((traj) => ({
-      id: traj.id,
-      points: traj.points.map(toThree),
-      landingPoint: toThree(traj.landingPoint),
-      color: traj.color,
-      isSelected: traj.isSelected,
-      opacity: traj.opacity ?? 1,
-    }));
-  }, [trajectories]);
-
-  const discGeometry = useMemo(() => getDiscGeometry(), []);
-
+export function FlightPaths({ flight, clock, landed }: FlightPathsProps) {
+  const { points, color, landingPoint, hangTimeS } = flight;
+  const path = useMemo(() => points.map(toThree), [points]);
+  const landing = useMemo(() => toThree(landingPoint), [landingPoint]);
+  const main = useRef<LineSegments2>(null);
+  const border = useRef<LineSegments2>(null);
+  useFrame(() => {
+    // Drei's Line2 instantiates one segment per pair of samples. Reveal only
+    // the portion already flown, without allocating new geometry each frame.
+    const fraction = landed ? 1 : flightFraction(clock.current, points.length, hangTimeS);
+    const count = Math.floor(fraction * (points.length - 1));
+    if (main.current) main.current.geometry.instanceCount = count;
+    if (border.current) border.current.geometry.instanceCount = count;
+  }, -1);
+  if (path.length < 2) return null;
   return (
-    <group>
-      {pathsData.map((path) => (
-        <group
-          key={path.id}
-          onClick={(e) => {
-            e.stopPropagation();
-            onSelect?.(path.id);
-          }}
-          onPointerOver={() => {
-            document.body.style.cursor = 'pointer';
-          }}
-          onPointerOut={() => {
-            document.body.style.cursor = 'auto';
-          }}
-        >
-          {path.points.length > 1 && (
-            <Line
-              points={path.points}
-              color={path.isSelected ? '#ffffff' : path.color}
-              renderOrder={2}
-              lineWidth={path.isSelected ? 4 : 2.7}
-              toneMapped={false}
-              fog={false}
-              dashed={false}
-              transparent
-              opacity={path.opacity}
-            />
+    <>
+      <Line
+        ref={main}
+        points={path}
+        color={color}
+        renderOrder={2}
+        lineWidth={2.7}
+        toneMapped={false}
+        fog={false}
+        transparent
+        depthTest={false}
+        depthWrite={false}
+      />
+      <Line
+        ref={border}
+        points={path}
+        lineWidth={5}
+        color="#10262a"
+        transparent
+        depthTest={false}
+        depthWrite={false}
+        opacity={0.48}
+        renderOrder={1}
+      />
+      {landed && (
+        <>
+          {landingSurface(landingPoint) === 'Water' ? (
+            <mesh
+              position={[landing[0], landing[1] + 0.02, landing[2]]}
+              rotation={[-Math.PI / 2, 0, 0]}
+            >
+              <ringGeometry args={[0.24, 0.27, 36]} />
+              <meshBasicMaterial color="#a6e7ff" />
+            </mesh>
+          ) : (
+            <>
+              <mesh
+                geometry={getDiscGeometry()}
+                position={[landing[0], landing[1] + 0.014, landing[2]]}
+                castShadow
+              >
+                <meshStandardMaterial color="#ff781d" emissive="#772200" />
+              </mesh>
+              <LandingFlag landingPoint={landing} color={color} opacity={1} />
+            </>
           )}
-          {path.points.length > 1 && (
-            <Line
-              points={path.points}
-              lineWidth={path.isSelected ? 6 : 5}
-              color="#10262a"
-              transparent
-              depthWrite={false}
-              opacity={0.48 * path.opacity}
-              renderOrder={1}
-            />
-          )}
-          {/* Hitbox for easier line clicking */}
-          {path.points.length > 1 && (
-            <Line
-              points={path.points}
-              color="#000000"
-              lineWidth={15}
-              transparent
-              depthWrite={false}
-              opacity={0}
-            />
-          )}
-          <mesh
-            geometry={discGeometry}
-            visible={path.id !== animatingId}
-            position={[path.landingPoint[0], path.landingPoint[1] + 0.014, path.landingPoint[2]]}
-            castShadow
-          >
-            <meshStandardMaterial
-              color={path.isSelected ? '#ffffff' : path.color}
-              emissive={path.isSelected ? '#ffffff' : path.color}
-              emissiveIntensity={path.isSelected ? 0.6 : 0.2}
-              transparent
-              opacity={path.opacity}
-            />
-          </mesh>
-          <LandingFlag landingPoint={path.landingPoint} color={path.color} opacity={path.opacity ?? 1} />
-        </group>
-      ))}
-    </group>
+          <Html center position={landing} zIndexRange={[3, 0]} wrapperClass="pointer-events-none">
+            <div className="-translate-y-1/2 flex flex-col items-center whitespace-nowrap text-xs">
+              <strong
+                data-testid="landing-marker"
+                className="rounded-md bg-zinc-950/85 text-emerald-300 px-2 py-1"
+              >
+                {flight.totalDistanceM.toFixed(1)} m
+              </strong>
+              <span className="bg-emerald-300 w-0.5 h-5" />
+              <span className="bg-emerald-300 size-2 rounded-full ring-2 ring-zinc-900/80" />
+            </div>
+          </Html>
+        </>
+      )}
+    </>
   );
 }

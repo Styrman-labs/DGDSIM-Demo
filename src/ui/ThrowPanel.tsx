@@ -1,18 +1,10 @@
+import { releaseFor } from '@/lib/release';
 import { useAppStore } from '@/store/app-store';
 import { Tooltip } from './Tooltip';
 import { Slider } from './Slider';
 import { Section } from './Section';
 import { SegGroup, SegItem } from './Seg';
 import type { ThrowType } from '@/physics/types';
-
-function speedLabel(mps: number): string {
-  if (mps <= 14) return 'Youth / casual';
-  if (mps <= 18) return 'Recreational';
-  if (mps <= 22) return 'Intermediate';
-  if (mps <= 26) return 'Advanced';
-  if (mps <= 30) return 'Club / semi-pro';
-  return 'Pro / elite';
-}
 
 const THROW_TYPES: { value: ThrowType; label: string }[] = [
   { value: 'RHBH', label: 'RHBH' },
@@ -32,7 +24,17 @@ export function ThrowPanel() {
   const wobble = useAppStore((s) => s.wobble);
   const setThrow = useAppStore((s) => s.setThrow);
 
-  const velocityMph = Math.round(velocityMps * 2.237);
+  const typical = useAppStore((s) => s.releaseMode === 'typical');
+  const speed = useAppStore((s) => releaseFor(s).velocityMps);
+  const spin = useAppStore((s) => releaseFor(s).spinRpm);
+  const style = useAppStore((s) => releaseFor(s).style);
+  const backhand = throwType.endsWith('BH');
+  const technique = {
+    manual: 'Fixed release',
+    standstill: backhand ? 'Standstill · fan grip' : 'Standstill flick',
+    step: backhand ? 'One step · control grip' : 'One-step flick',
+    drive: backhand ? 'Drive · power grip' : 'Forehand drive',
+  }[style];
 
   return (
     <>
@@ -57,19 +59,33 @@ export function ThrowPanel() {
           </SegGroup>
         </div>
 
-        {/* Speed */}
+        <SegGroup>
+          <SegItem active={typical} onClick={() => setThrow({ releaseMode: 'typical' })}>
+            Typical shot
+          </SegItem>
+          <SegItem active={!typical} onClick={() => setThrow({ releaseMode: 'fixed' })}>
+            Fixed speed
+          </SegItem>
+        </SegGroup>
         <Slider
-          label="Speed"
-          display={`${velocityMps} m/s · ${velocityMph} mph`}
-          tooltip="Initial disc release speed. Higher speed activates the disc's high-speed turn characteristics."
+          label={typical ? 'Drive speed' : 'Release speed'}
+          display={`${velocityMps} m/s · ${Math.round(velocityMps * 2.237)} mph`}
+          tooltip={
+            typical
+              ? 'Your distance drive sets the pace. Slower disc classes use a shorter motion and less speed.'
+              : 'Keep the same release speed when switching discs.'
+          }
           min={10}
           max={38}
           step={0.5}
           value={velocityMps}
           onChange={(v) => setThrow({ velocityMps: v })}
         />
-        <div className="text-[10px] text-emerald-400/80 -mt-1 font-medium">
-          {speedLabel(velocityMps)}
+        <div className="flex items-center justify-between text-[10px] text-zinc-200 tabular">
+          <span>{technique}</span>
+          <strong className="text-emerald-300">
+            {speed.toFixed(1)} m/s · {Math.round(spin)} rpm
+          </strong>
         </div>
 
         <Slider
@@ -121,37 +137,44 @@ export function ThrowPanel() {
         <div>
           <label className="text-[11px] font-medium text-zinc-400 flex items-center gap-1 mb-1.5">
             Spin
-            <Tooltip text="Spin rate multiplier. Higher spin = more gyroscopic stability = disc holds its line longer before fading." />
+            <Tooltip text="Spin follows speed and throwing style. Set rpm to use your own measurement." />
           </label>
           <SegGroup>
-            {(['low', 'normal', 'high'] as const).map((level) => (
+            {(['low', 'normal', 'high', 'rpm'] as const).map((level) => (
               <SegItem
                 key={level}
                 active={spinLevel === level}
                 onClick={() => setThrow({ spinLevel: level })}
               >
-                {level}
+                {level === 'rpm' ? 'Set rpm' : level}
               </SegItem>
             ))}
           </SegGroup>
         </div>
 
+        {spinLevel === 'rpm' && (
+          <Slider
+            label="Release spin"
+            display={`${spin} rpm`}
+            min={200}
+            max={2200}
+            step={10}
+            value={spin}
+            onChange={(spinRpm) => setThrow({ spinRpm })}
+          />
+        )}
+
         {/* Wobble */}
         <Slider
           label="Wobble (OAT)"
-          display={wobble === 0 ? 'Clean' : `${(wobble * 100).toFixed(0)}% off-axis`}
-          tooltip="Off-axis torque from a bad release. Bleeds spin energy faster, reducing stability and distance."
+          display={wobble === 0 ? 'Clean' : `${(wobble * 100).toFixed(0)}%`}
+          tooltip="A rough proxy for extra drag and spin loss just after release."
           min={0}
           max={1}
           step={0.05}
           value={wobble}
           onChange={(v) => setThrow({ wobble: v })}
         />
-        {wobble > 0.4 && (
-          <div className="text-[10px] text-amber-400/90 -mt-1">
-            Heavy wobble — significantly reduces distance
-          </div>
-        )}
       </Section>
     </>
   );

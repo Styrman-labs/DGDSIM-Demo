@@ -63,7 +63,7 @@ describe('Flight Simulation', () => {
   it('high glide disc should have higher max height (more lift)', () => {
     // NOTE: Higher glide increases CL0 which gives more lift but also more drag.
     // At moderate speeds the increased lift produces higher arcs.
-    // Distance depends heavily on throw angle optimization. Tuning TODO.
+    // Distance depends heavily on throw angle optimization.
     const lowGlide = makeParams({ speed: 7, glide: 2, turn: 0, fade: 2 });
     const highGlide = makeParams({ speed: 7, glide: 6, turn: 0, fade: 2 });
     const throwCfg = makeThrow({ velocity: 22 });
@@ -72,18 +72,15 @@ describe('Flight Simulation', () => {
     expect(highResult.maxHeightM).toBeGreaterThan(lowResult.maxHeightM);
   });
 
-  it('understable disc should have different lateral drift than overstable', () => {
-    // NOTE: The sign of precession-induced drift depends on gyroscopic coupling
-    // implementation. The key test is that understable vs overstable produce
-    // meaningfully different lateral behavior. Precession sign tuning TODO.
+  it('understable disc should finish farther right than overstable', () => {
     const understable = makeParams({ speed: 9, glide: 5, turn: -3, fade: 1 });
     const overstable = makeParams({ speed: 9, glide: 5, turn: 0, fade: 4 });
     const throwCfg = makeThrow({ velocity: 24, hyzerRad: 0 });
     const underResult = simulate(throwCfg, understable);
     const overResult = simulate(throwCfg, overstable);
     // They should land at meaningfully different lateral positions
-    const lateralDiff = Math.abs(underResult.lateralDriftM - overResult.lateralDriftM);
-    expect(lateralDiff).toBeGreaterThan(0.5);
+    const lateralDiff = underResult.lateralDriftM - overResult.lateralDriftM;
+    expect(lateralDiff).toBeGreaterThan(10);
   });
 
   it('overstable disc should fade left (negative Y) at end of flight', () => {

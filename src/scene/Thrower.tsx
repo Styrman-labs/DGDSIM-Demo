@@ -1,41 +1,51 @@
 import { useMemo, useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
+import { Vector3 } from 'three';
 import { useAppStore } from '@/store/app-store';
+import { releaseFor } from '@/lib/release';
 import { createAthlete } from './Athlete';
 import { RELEASE, localRoll } from './kinematics';
+import { throwerMirror } from './throwerPose';
 import { AnimatedDisc, type AnimatedDiscProps } from './AnimatedDisc';
 
-// The hand and airborne disc read the same time. A new flight resets both
-// even when Simulate is pressed again in the middle of playback.
-export function Thrower(props: Omit<AnimatedDiscProps, 'clock'>) {
+const up = new Vector3(0, 1, 0);
+
+// The hand, disc and trail share one clock. Rotate only the athlete:
+// the flight samples already include the selected heading.
+export function Thrower(props: AnimatedDiscProps) {
+  const { flight, isAnimating, clock: clockRef } = props;
   const invalidate = useThree((s) => s.invalidate);
+  const landed = useAppStore((s) => s.isLanded);
   const type = useAppStore((s) => s.throwType);
   const hyzer = useAppStore((s) => s.hyzerAngleDeg);
-  const release = useAppStore((s) => s.releaseHeightM);
-  useEffect(
-    () => invalidate(),
-    [invalidate, type, hyzer, release, props.isAnimating, props.trajectoryPoints],
-  );
+  const style = useAppStore((s) => releaseFor(s).style);
+  const aim = (useAppStore((s) => s.aimDeg) * Math.PI) / 180;
   const rig = useMemo(() => createAthlete(), []);
-  const clock = useRef(0);
-  const previous = useRef(props.trajectoryPoints);
+  const previous = useRef(flight);
+  useEffect(() => invalidate(), [invalidate, flight, isAnimating]);
   useEffect(() => () => rig.dispose(), [rig]);
   useFrame((_, dt) => {
-    if (!props.isAnimating || previous.current !== props.trajectoryPoints) clock.current = 0;
-    previous.current = props.trajectoryPoints;
-    if (props.isAnimating && props.trajectoryPoints.length > 1) {
-      clock.current += Math.min(0.08, dt);
+    if (!isAnimating || previous.current !== flight) clockRef.current = 0;
+    previous.current = flight;
+    if (isAnimating && flight.points.length > 1) {
+      clockRef.current += Math.min(0.08, dt);
       invalidate();
     }
-    const t = clock.current;
-    const h = props.trajectoryPoints[0]?.z ?? release;
-    const angle = localRoll(type, hyzer);
-    if (t < RELEASE + 1.25) rig.pose(type, t, h, angle);
+    const t = landed ? RELEASE + 1.1 : clockRef.current;
+    if (t < RELEASE + 1.25) {
+      rig.pose(type, t, flight.points[0]!.z, localRoll(type, hyzer), style);
+      const n = flight.normals[0]!;
+      const local = new Vector3(n.x, n.z, n.y).applyAxisAngle(up, aim);
+      local.z *= throwerMirror(type);
+      rig.disc.quaternion.setFromUnitVectors(up, local);
+    }
   }, -2);
   return (
     <>
-      <primitive object={rig.root} />
-      <AnimatedDisc {...props} clock={clock} />
+      <group rotation={[0, -aim, 0]}>
+        <primitive object={rig.root} />
+      </group>
+      <AnimatedDisc {...props} />
     </>
   );
 }

@@ -83,3 +83,60 @@ describe('Guest demo', () => {
     expect(useAppStore.getState().hyzerAngleDeg).toBe(defaults.hyzerAngleDeg);
   });
 });
+
+describe('Shot setup and gameplay', () => {
+  it('splits the contribution of technique from equal-speed aerodynamics', () => {
+    const typical = discs.map((d) => flight({ ...defaults, ...d }));
+    const fixed = discs.map((d) => flight({ ...defaults, ...d, releaseMode: 'fixed' }));
+    expect(new Set(fixed.map((f) => f.spinRadPerSec[0])).size).toBe(1);
+    expect(typical[0]!.spinRadPerSec[0]!).toBeLessThan(typical[1]!.spinRadPerSec[0]!);
+    expect(typical[3]!.totalDistanceM - typical[0]!.totalDistanceM).toBeGreaterThan(35);
+    expect(fixed[3]!.totalDistanceM - fixed[0]!.totalDistanceM).toBeGreaterThan(15);
+    expect(fixed[0]!.totalDistanceM).toBeGreaterThan(typical[0]!.totalDistanceM);
+    expect(fixed[3]!.totalDistanceM).toBeCloseTo(typical[3]!.totalDistanceM);
+    expect((fixed[0]!.spinRadPerSec[0]! * 30) / Math.PI).toBeCloseTo(1081, 0);
+    expect(flight({ ...defaults, throwType: 'RHFH' }).spinRadPerSec[0]!).toBeCloseTo(
+      -0.6 * typical[2]!.spinRadPerSec[0]!,
+    );
+  });
+  it('preserves legacy absolute speeds and rejects invalid modifiers', () => {
+    const p = readPreferences('{"velocityMps":23,"spinRpm":0,"wornIn":"yes","aimDeg":60}');
+    expect(p).toEqual({ ...defaults, releaseMode: 'fixed', velocityMps: 23 });
+    const edited = {
+      ...defaults,
+      aimDeg: -7.4,
+      wornIn: true,
+      pronouncedDome: true,
+      weightG: 166,
+      altitudeM: 1500,
+      spinLevel: 'rpm',
+      spinRpm: 950,
+    };
+    expect(readPreferences(JSON.stringify(edited))).toEqual(edited);
+  });
+  it('applies wear, dome, actual mass and air conditions to the trajectory', () => {
+    const base = flight(defaults);
+    expect(flight({ ...defaults, wornIn: true }).lateralDriftM).toBeGreaterThan(base.lateralDriftM);
+    expect(flight({ ...defaults, pronouncedDome: true }).maxHeightM).toBeGreaterThan(
+      base.maxHeightM,
+    );
+    expect(flight({ ...defaults, weightG: 150 }).maxHeightM).not.toBeCloseTo(base.maxHeightM);
+    expect(flight({ ...defaults, altitudeM: 2000 }).maxHeightM).toBeLessThan(base.maxHeightM);
+    expect(flight({ ...defaults, spinLevel: 'rpm', spinRpm: 900 }).spinRadPerSec[0]).toBeCloseTo(
+      30 * Math.PI,
+    );
+  });
+  it('shows results only at contact and clears the old shot on the next aim or throw', () => {
+    const actions = useAppStore.getState();
+    actions.launch();
+    expect(useAppStore.getState().isLanded).toBe(false);
+    actions.stopAnimation();
+    expect(useAppStore.getState().isLanded).toBe(true);
+    actions.launch();
+    expect(useAppStore.getState().isLanded).toBe(false);
+    actions.stopAnimation();
+    actions.setThrow({ aimDeg: 5 });
+    expect(useAppStore.getState().isLanded).toBe(false);
+    expect(useAppStore.getState().isAnimating).toBe(false);
+  });
+});

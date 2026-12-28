@@ -1,10 +1,10 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { FlightChart } from '@/scene/FlightChart';
+import { AimControl } from '@/ui/AimControl';
 import { MainPanel } from '@/ui/MainPanel';
 import { SimControls } from '@/ui/SimControls';
 import { ResultsPanel } from '@/ui/ResultsPanel';
 import { HelpOverlay } from '@/ui/HelpOverlay';
-import { useAppStore } from '@/store/app-store';
 
 const Scene = lazy(() => import('@/scene/Scene').then((m) => ({ default: m.Scene })));
 function supportsWebGL() {
@@ -24,10 +24,6 @@ function initialOverlay(): Overlay {
 }
 
 function App() {
-  const trajectories = useAppStore((s) => s.trajectories);
-  const isAnimating = useAppStore((s) => s.isAnimating);
-  const stopAnimation = useAppStore((s) => s.stopAnimation);
-
   // The desktop panels would cover each other and the entire tee on a phone.
   const [overlay, setOverlay] = useState(initialOverlay);
   useEffect(() => {
@@ -44,15 +40,12 @@ function App() {
         {show3D ? (
           <Suspense
             fallback={
-              <div className="grid h-full place-items-center text-emerald-200">Loading Fjällvik…</div>
+              <div className="grid h-full place-items-center text-emerald-200">
+                Loading Fjällvik…
+              </div>
             }
           >
-            <Scene
-              trajectories={trajectories}
-              isAnimating={isAnimating}
-              animatingTrajectory={trajectories[0]?.points}
-              onAnimationComplete={stopAnimation}
-            />
+            <Scene />
           </Suspense>
         ) : (
           <FlightChart />
@@ -68,6 +61,7 @@ function App() {
         </div>
       </div>
 
+      <AimControl show3D={show3D} open={overlay !== 'scene'} />
       <MainPanel
         onToggleHelp={() => setShowHelp((s) => !s)}
         isOpen={overlay === 'controls'}
@@ -98,7 +92,7 @@ function App() {
         )}
       </div>
       {overlay === 'scene' && (
-        <div className="absolute bottom-4 right-4 min-[900px]:hidden">
+        <div className="absolute bottom-4 right-4">
           <SimControls />
         </div>
       )}

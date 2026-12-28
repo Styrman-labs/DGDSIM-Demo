@@ -1,392 +1,186 @@
-/**
- * Core flight simulation engine for disc golf.
- * Implements RK4 numerical integration with 11-element state vector:
- * [x, y, z, vx, vy, vz, roll, pitch, spin, rollRate, pitchRate]
- *
- * Coordinate system:
- * X = downrange (direction of throw)
- * Y = lateral right (RHBH convention)
- * Z = vertical (up)
- *
- * State includes:
- * - Position: x, y, z (meters)
- * - Velocity: vx, vy, vz (m/s)
- * - Attitude: roll, pitch (radians, relative to horizontal)
- * - Rotation: spin (rad/s), rollRate, pitchRate (rad/s)
- */
-
 import type { Vec3, ThrowConfig, SimParams, SimulationResult, ThrowType } from './types';
-import { applyWind } from './wind';
+import { polar } from './coefficients';
+import { decomposeWind } from './wind';
 import {
-  DISC_DIAMETER_M,
-  DISC_AREA,
+  DISC_RADIUS_M,
   GRAVITY_MPS2,
   SIM_DT_S,
   MAX_SIM_ITERATIONS,
-  VELOCITY_THRESHOLD,
-  SPIN_DECAY_FACTOR,
-  BASE_SPIN_RPS,
+  SPIN_LOSS_PER_S,
   momentOfInertia,
 } from './constants';
 
-/**
- * Determine spin sign based on throw type.
- * RHBH and LHFH produce clockwise spin (positive, viewed from above).
- * RHFH and LHBH produce counter-clockwise spin (negative).
- * Spin sign affects gyroscopic precession direction, which determines
- * whether the disc turns right or left at high speed.
- */
-function spinSign(throwType: ThrowType): number {
-  return (throwType === 'RHBH' || throwType === 'LHFH') ? 1 : -1;
+/** Local axes X forward, Y right, Z up. Spin positive clockwise from above. */
+function spinSign(type: ThrowType) {
+  return type === 'RHBH' || type === 'LHFH' ? 1 : -1;
 }
 
-/** State vector: [x, y, z, vx, vy, vz, roll, pitch, spin, rollRate, pitchRate] */
-type State = readonly [
-  number, number, number,
-  number, number, number,
-  number, number, number,
-  number, number
-];
-
-/**
- * Compute Euclidean norm of a 3D vector.
- * @param v Vector
- * @returns Magnitude
- */
-function norm(v: Vec3): number {
-  return Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+export function estimateSpinRpm(
+  velocity: number,
+  type: ThrowType,
+  multiplier: number,
+  radius = DISC_RADIUS_M,
+) {
+  // TechDisc advance ratio ωR/v. An estimate for drives, not a spin constraint.
+  return ((type.endsWith('BH') ? 0.5 : 0.3) * velocity * multiplier * 30) / (Math.PI * radius);
 }
 
-/**
- * Angle of attack: angle between velocity vector and disc plane normal.
- * Positive alpha means velocity pointing above the disc (nose up).
- * @param velocity Velocity vector
- * @param roll Disc roll angle (radians)
- * @param pitch Disc pitch angle (radians)
- * @returns Angle of attack in radians
- */
-function angleOfAttack(velocity: Vec3, roll: number, pitch: number): number {
-  const v = norm(velocity);
-  if (v < VELOCITY_THRESHOLD) return 0;
+type State = { p: Vec3; v: Vec3; n: Vec3; spin: number };
 
-  // Disc normal (pointing up from disc surface)
-  const nx = Math.sin(pitch);
-  const ny = -Math.sin(roll) * Math.cos(pitch);
-  const nz = Math.cos(roll) * Math.cos(pitch);
+const add = (a: Vec3, b: Vec3, k: number): Vec3 => ({
+  x: a.x + b.x * k,
+  y: a.y + b.y * k,
+  z: a.z + b.z * k,
+});
+const scale = (a: Vec3, k: number): Vec3 => ({ x: a.x * k, y: a.y * k, z: a.z * k });
+const length = (a: Vec3) => Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+const unit = (a: Vec3) => scale(a, 1 / Math.max(1e-10, length(a)));
+const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
+const cross = (a: Vec3, b: Vec3): Vec3 => ({
+  x: a.y * b.z - a.z * b.y,
+  y: a.z * b.x - a.x * b.z,
+  z: a.x * b.y - a.y * b.x,
+});
 
-  // Component of velocity along disc normal
-  const vn = velocity.x * nx + velocity.y * ny + velocity.z * nz;
-
-  // Angle between velocity and normal
-  return -Math.asin(Math.max(-1, Math.min(1, vn / v)));
+function release(c: ThrowConfig, radius: number): State {
+  const sign = spinSign(c.throwType);
+  const bank = c.hyzerRad * sign,
+    nose = c.noseAngleRad,
+    launch = c.launchAngleRad;
+  const forward = { x: Math.cos(launch), y: 0, z: Math.sin(launch) };
+  // Bank about the velocity, then tilt the leading edge. This keeps
+  // -asin(n·forward) equal to the specified nose angle at any hyzer.
+  const up = { x: -forward.z * Math.cos(bank), y: -Math.sin(bank), z: forward.x * Math.cos(bank) };
+  const rpm = c.spinRpm ?? estimateSpinRpm(c.velocity, c.throwType, c.spinMultiplier, radius);
+  return {
+    p: { x: 0, y: 0, z: c.throwHeightM },
+    v: scale(forward, c.velocity),
+    n: add(scale(up, Math.cos(nose)), forward, -Math.sin(nose)),
+    spin: (sign * rpm * Math.PI) / 30,
+  };
 }
 
-/**
- * Compute lift direction perpendicular to velocity in plane of velocity and disc normal.
- * This is the direction of the lift force.
- * @param velocity Velocity vector
- * @param roll Disc roll angle
- * @param pitch Disc pitch angle
- * @returns Unit vector in lift direction
- */
-function liftDirection(velocity: Vec3, roll: number, pitch: number): Vec3 {
-  const v = norm(velocity);
-  if (v < 1e-6) return { x: 0, y: 0, z: 1 };
-
-  // Disc normal
-  const nx = Math.sin(pitch);
-  const ny = -Math.sin(roll) * Math.cos(pitch);
-  const nz = Math.cos(roll) * Math.cos(pitch);
-
-  // Component of normal along velocity
-  const vn = velocity.x * nx + velocity.y * ny + velocity.z * nz;
-
-  // Component of normal perpendicular to velocity (lift direction before normalization)
-  const lx = nx - (vn / (v * v)) * velocity.x;
-  const ly = ny - (vn / (v * v)) * velocity.y;
-  const lz = nz - (vn / (v * v)) * velocity.z;
-
-  // Normalize
-  const L = Math.sqrt(lx * lx + ly * ly + lz * lz) || 1;
-  return { x: lx / L, y: ly / L, z: lz / L };
+function advance(s: State, k: State, dt: number): State {
+  return {
+    p: add(s.p, k.p, dt),
+    v: add(s.v, k.v, dt),
+    n: unit(add(s.n, k.n, dt)),
+    spin: s.spin + k.spin * dt,
+  };
 }
 
-/**
- * Compute state derivatives (velocities and accelerations).
- * Implements aerodynamic forces (lift, drag), gravity, and gyroscopic effects.
- * @param state Current state vector
- * @param params Simulation parameters including coefficients, mass, air density, wind
- * @param throwHeadingDeg Reference heading for wind calculation
- * @returns State derivatives
- */
-export function derivative(
-  state: State,
-  params: SimParams & { _wobbleDecayFactor?: number },
-  throwHeadingDeg: number
-): State {
-  const [, , , vx, vy, vz, roll, pitch, spin, rollRate, pitchRate] = state;
-
-  // Current velocity in ground frame
-  const groundVel: Vec3 = { x: vx, y: vy, z: vz };
-
-  // Apply wind to get relative airspeed
-  const relativeVel = applyWind(groundVel, params.wind, throwHeadingDeg);
-  const v = norm(relativeVel);
-
-  // Spin decay factor (may be enhanced by wobble/OAT)
-  const decayFactor = params._wobbleDecayFactor ?? SPIN_DECAY_FACTOR;
-
-  // If disc is nearly stationary, minimal aerodynamic forces
-  if (v < VELOCITY_THRESHOLD) {
-    return [
-      vx, vy, vz,
-      0, 0, -GRAVITY_MPS2,
-      rollRate, pitchRate,
-      -spin * (1 - decayFactor),
-      0, 0,
-    ] as State;
-  }
-
-  // Aerodynamic calculations
-  const alpha = angleOfAttack(relativeVel, roll, pitch);
-  const { CL0, CL_alpha, CD0, CD_alpha, CM0, CM_alpha } = params.coeffs;
-
-  // Dynamic pressure: q = 0.5 * ρ * v²
-  const q = 0.5 * params.rho * v * v;
-
-  // Lift and drag coefficients
-  const CL = CL0 + CL_alpha * alpha;
-  const CD = CD0 + CD_alpha * alpha * alpha;
-  const CM = CM0 + CM_alpha * alpha;
-
-  // Lift force (perpendicular to velocity in aerodynamic frame)
-  const liftVec = liftDirection(relativeVel, roll, pitch);
-  const L = q * CL * DISC_AREA;
-
-  // Drag force (opposing relative velocity)
-  const D = q * CD * DISC_AREA;
-  const dragDir = v > 1e-6 ? { x: relativeVel.x / v, y: relativeVel.y / v, z: relativeVel.z / v } : { x: 0, y: 0, z: 0 };
-
-  // Net aerodynamic forces
-  const fx = (L * liftVec.x - D * dragDir.x) / params.massKg;
-  const fy = (L * liftVec.y - D * dragDir.y) / params.massKg;
-  const fz = (L * liftVec.z - D * dragDir.z) / params.massKg;
-
-  // Gravity
-  const ax = fx;
-  const ay = fy;
-  const az = fz - GRAVITY_MPS2;
-
-  // Pitching moment (about lateral axis)
-  const M = q * DISC_DIAMETER_M * CM * DISC_AREA;
-
-  // Gyroscopic effects: moment causes changes in roll and pitch rates
-  const J = momentOfInertia(params.massKg);
-  // Preserve spin SIGN: precession direction reverses for LHBH/RHFH.
-  // Guard only the magnitude so M/(J*spin) never divides by ~0.
-  const safeSpin = Math.abs(spin) < 1 ? 1 : spin;
-  const gyroPrec = M / (J * safeSpin);
-
-  // Spin decay: proportional to current spin (wobble accelerates this)
-  const spinDelta = -spin * (1 - decayFactor);
-
-  // Roll and pitch rate changes due to gyroscopic precession
-  const rollRateAccel = gyroPrec * Math.cos(pitch) - 2.0 * rollRate; // Just roll damping
-  const pitchRateAccel = -gyroPrec * Math.sin(pitch) - 2.0 * pitchRate; // Just pitch damping
-
-  return [
-    vx, vy, vz,
-    ax, ay, az,
-    rollRate, pitchRate,
-    spinDelta,
-    rollRateAccel,
-    pitchRateAccel,
-  ] as State;
+function rk4(s: State, t: number, dt: number, derivative: (s: State, t: number) => State) {
+  const a = derivative(s, t);
+  const b = derivative(advance(s, a, dt / 2), t + dt / 2);
+  const c = derivative(advance(s, b, dt / 2), t + dt / 2);
+  const d = derivative(advance(s, c, dt), t + dt);
+  const sum = (k: 'p' | 'v' | 'n') => add(add(add(a[k], b[k], 2), c[k], 2), d[k], 1);
+  return advance(
+    s,
+    {
+      p: sum('p'),
+      v: sum('v'),
+      n: sum('n'),
+      spin: a.spin + 2 * b.spin + 2 * c.spin + d.spin,
+    },
+    dt / 6,
+  );
 }
 
-/**
- * Single RK4 integration step.
- * Runge-Kutta 4th order method for numerical integration of ODEs.
- * @param state Current state
- * @param params Simulation parameters
- * @param dt Timestep in seconds
- * @param throwHeadingDeg Reference heading for wind
- * @returns Next state
- */
-function rk4Step(
-  state: State,
-  params: SimParams & { _wobbleDecayFactor?: number },
-  dt: number,
-  throwHeadingDeg: number
-): State {
-  const k1 = derivative(state, params, throwHeadingDeg);
-
-  // s2 = state + 0.5 * dt * k1
-  const s2: State = [
-    state[0] + 0.5 * dt * k1[0],
-    state[1] + 0.5 * dt * k1[1],
-    state[2] + 0.5 * dt * k1[2],
-    state[3] + 0.5 * dt * k1[3],
-    state[4] + 0.5 * dt * k1[4],
-    state[5] + 0.5 * dt * k1[5],
-    state[6] + 0.5 * dt * k1[6],
-    state[7] + 0.5 * dt * k1[7],
-    state[8] + 0.5 * dt * k1[8],
-    state[9] + 0.5 * dt * k1[9],
-    state[10] + 0.5 * dt * k1[10],
-  ];
-  const k2 = derivative(s2, params, throwHeadingDeg);
-
-  // s3 = state + 0.5 * dt * k2
-  const s3: State = [
-    state[0] + 0.5 * dt * k2[0],
-    state[1] + 0.5 * dt * k2[1],
-    state[2] + 0.5 * dt * k2[2],
-    state[3] + 0.5 * dt * k2[3],
-    state[4] + 0.5 * dt * k2[4],
-    state[5] + 0.5 * dt * k2[5],
-    state[6] + 0.5 * dt * k2[6],
-    state[7] + 0.5 * dt * k2[7],
-    state[8] + 0.5 * dt * k2[8],
-    state[9] + 0.5 * dt * k2[9],
-    state[10] + 0.5 * dt * k2[10],
-  ];
-  const k3 = derivative(s3, params, throwHeadingDeg);
-
-  // s4 = state + dt * k3
-  const s4: State = [
-    state[0] + dt * k3[0],
-    state[1] + dt * k3[1],
-    state[2] + dt * k3[2],
-    state[3] + dt * k3[3],
-    state[4] + dt * k3[4],
-    state[5] + dt * k3[5],
-    state[6] + dt * k3[6],
-    state[7] + dt * k3[7],
-    state[8] + dt * k3[8],
-    state[9] + dt * k3[9],
-    state[10] + dt * k3[10],
-  ];
-  const k4 = derivative(s4, params, throwHeadingDeg);
-
-  // Combine weighted derivatives
-  const next: State = [
-    state[0] + (dt / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]),
-    state[1] + (dt / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]),
-    state[2] + (dt / 6) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]),
-    state[3] + (dt / 6) * (k1[3] + 2 * k2[3] + 2 * k3[3] + k4[3]),
-    state[4] + (dt / 6) * (k1[4] + 2 * k2[4] + 2 * k3[4] + k4[4]),
-    state[5] + (dt / 6) * (k1[5] + 2 * k2[5] + 2 * k3[5] + k4[5]),
-    state[6] + (dt / 6) * (k1[6] + 2 * k2[6] + 2 * k3[6] + k4[6]),
-    state[7] + (dt / 6) * (k1[7] + 2 * k2[7] + 2 * k3[7] + k4[7]),
-    state[8] + (dt / 6) * (k1[8] + 2 * k2[8] + 2 * k3[8] + k4[8]),
-    state[9] + (dt / 6) * (k1[9] + 2 * k2[9] + 2 * k3[9] + k4[9]),
-    state[10] + (dt / 6) * (k1[10] + 2 * k2[10] + 2 * k3[10] + k4[10]),
-  ];
-
-  return next;
-}
-
-/**
- * Run flight simulation from throw to landing.
- * Integrates disc flight path with RK4, stopping when disc lands (z <= 0).
- * Wind effects are applied throughout flight.
- *
- * @param config Throw configuration (velocity, angles, release height, spin)
- * @param params Simulation parameters (aero coeffs, mass, air density, wind)
- * @param throwHeadingDeg Throw direction for wind decomposition (default 0 = straight north)
- * @returns Complete flight simulation result with path, distance, hang time, etc.
- */
+/** Integrate in aim-relative coordinates and return the path in fixed course
+ * coordinates. Heading is clockwise from the tee-to-basket line, in degrees. */
 export function simulate(
   config: ThrowConfig,
   params: SimParams,
-  throwHeadingDeg: number = 0
+  throwHeadingDeg = 0,
 ): SimulationResult {
-  const {
-    velocity: v0,
-    hyzerRad,
-    launchAngleRad,
-    noseAngleRad = 0,
-    throwHeightM,
-    spinMultiplier,
-    throwType = 'RHBH',
-    wobble = 0,
-  } = config;
+  const { coeffs, massKg, rho, wind, groundElevationM: ground } = params;
+  const radius = params.radiusM ?? DISC_RADIUS_M;
+  const inertia = params.inertiaKgM2 ?? momentOfInertia(massKg, radius);
+  const { headwind, crosswind } = decomposeWind(wind, throwHeadingDeg);
+  const air = { x: -headwind, y: crosswind, z: 0 };
+  const area = Math.PI * radius ** 2;
 
-  // Initial state setup
-  // Hyzer is roll relative to the throw's spin direction: "outside edge down"
-  // for the throwing hand. Positive roll tilts the normal toward -Y (left),
-  // which is hyzer for RHBH; left-handed releases mirror it.
-  // Pitch combines launch angle (trajectory) + nose angle (disc pitch relative to trajectory)
-  // noseAngleRad > 0 means nose up relative to flight path → higher effective AoA
-  const roll0 = hyzerRad * spinSign(throwType);
-  const pitch0 = -(launchAngleRad + noseAngleRad);
+  function derivative({ v, n, spin }: State, t: number): State {
+    const gust = 1 + 0.1 * wind.gustFactor * Math.sin(t * 3);
+    const relative = add(v, air, -gust);
+    const direction = unit(relative);
+    const qArea = 0.5 * rho * dot(relative, relative) * area;
+    const incidence = Math.max(-1, Math.min(1, dot(n, direction)));
+    const { lift, drag, moment } = polar(coeffs, -Math.asin(incidence));
+    const liftAxis = unit(add(n, direction, -incidence));
+    const wobble = config.wobble * Math.exp(-t / 0.8);
+    const force = add(scale(liftAxis, lift), direction, -drag - 0.015 * wobble ** 2);
+    const acceleration = scale(force, qArea / massKg);
+    acceleration.z -= GRAVITY_MPS2;
 
-  // Initial velocity components (in throw direction frame)
-  const vx0 = v0 * Math.cos(launchAngleRad);
-  const vy0 = 0;
-  const vz0 = v0 * Math.sin(launchAngleRad);
+    // Gyroscopic precession, not angular acceleration. A positive nose-up
+    // moment moves the normal left for a clockwise disc. The axis follows
+    // the instantaneous relative flow, even after the flight has curved.
+    const torque = qArea * 2 * radius * moment;
+    const rate = Math.abs(spin) < 1 ? 0 : torque / (inertia * spin);
+    return {
+      p: v,
+      v: acceleration,
+      n: scale(unit(cross(direction, n)), rate),
+      spin: -spin * (SPIN_LOSS_PER_S + 0.03 * wobble),
+    };
+  }
 
-  // Initial spin rate (revolutions per second -> rad/s)
-  // 1 revolution = 2π radians
-  // Spin sign determines precession direction (and therefore turn/fade direction)
-  const spin0 = spinSign(throwType) * BASE_SPIN_RPS * spinMultiplier * 2 * Math.PI;
-
-  // Wobble enhances spin decay: off-axis torque bleeds rotational energy
-  // wobble=0 → normal decay, wobble=1 → ~3x faster spin loss
-  const wobbleDecayFactor = SPIN_DECAY_FACTOR * (1 - wobble * 0.003);
-
-  const initialState: State = [
-    0, 0, throwHeightM,
-    vx0, vy0, vz0,
-    roll0, pitch0, spin0,
-    0, 0,
-  ];
-
-  // Ground elevation for landing detection (positive = uphill from tee)
-  const groundZ = params.groundElevationM ?? 0;
-
-  // Collect flight path
-  const path: Vec3[] = [{ x: 0, y: 0, z: throwHeightM }];
-  let state = initialState;
-  let time = 0;
-
-  // Override spin decay in params for wobble effect
-  const simParams = wobble > 0
-    ? { ...params, _wobbleDecayFactor: wobbleDecayFactor }
-    : params;
-
-  // Integrate until landing or max iterations
+  const heading = (throwHeadingDeg * Math.PI) / 180;
+  const cos = Math.cos(heading),
+    sin = Math.sin(heading);
+  const toCourse = ({ x, y, z }: Vec3) => ({ x: cos * x - sin * y, y: sin * x + cos * y, z });
+  const elevation = (p: Vec3) => params.surfaceHeightM?.(p.x, p.y) ?? ground;
+  let state = release(config, radius);
+  const points = [toCourse(state.p)],
+    normals = [toCourse(state.n)],
+    spinRadPerSec = [state.spin];
+  let maxHeightM = state.p.z,
+    time = 0;
+  let clearance = state.p.z - elevation(points[0]!);
   for (let i = 0; i < MAX_SIM_ITERATIONS; i++) {
-    state = rk4Step(state, simParams, SIM_DT_S, throwHeadingDeg);
-    time += SIM_DT_S;
-
-    path.push({ x: state[0], y: state[1], z: state[2] });
-
-    // Stop if disc hits ground (accounting for elevation)
-    if (state[2] <= groundZ) {
-      break;
+    const next = rk4(state, time, SIM_DT_S, derivative);
+    const nextPoint = toCourse(next.p);
+    const gap = nextPoint.z - elevation(nextPoint);
+    const contact = gap <= 0;
+    // Refine only the crossing step. The final sample may be fractional and
+    // must use the same time for position, disc attitude and spin.
+    if (contact) {
+      let lo = 0,
+        hi = SIM_DT_S;
+      let dt = hi * Math.max(0, clearance / Math.max(1e-12, clearance - gap));
+      for (let j = 0; j < 12; j++) {
+        const sample = rk4(state, time, dt, derivative);
+        const point = toCourse(sample.p);
+        const above = point.z - elevation(point);
+        if (Math.abs(above) < 1e-6) break;
+        if (above > 0) lo = dt;
+        else hi = dt;
+        dt = (lo + hi) / 2;
+      }
+      state = rk4(state, time, dt, derivative);
+      state.p.z = elevation(toCourse(state.p));
+      time += dt;
+    } else {
+      state = next;
+      clearance = gap;
+      time += SIM_DT_S;
     }
+    points.push(contact ? toCourse(state.p) : nextPoint);
+    normals.push(toCourse(state.n));
+    spinRadPerSec.push(state.spin);
+    maxHeightM = Math.max(maxHeightM, state.p.z);
+    if (contact) break;
   }
-
-  // Compute summary statistics
-  let maxHeight = path[0]!.z;
-
-  for (const point of path) {
-    maxHeight = Math.max(maxHeight, point.z);
-  }
-
-  const landingPoint = path[path.length - 1] ?? { x: 0, y: 0, z: 0 };
-  const totalDistance = Math.sqrt(landingPoint.x * landingPoint.x + landingPoint.y * landingPoint.y);
-  const lateralDrift = landingPoint.y; // Y component is lateral drift
-  const hangTime = time;
-
   return {
-    points: path,
-    totalDistanceM: totalDistance,
-    maxHeightM: maxHeight,
-    lateralDriftM: lateralDrift,
-    hangTimeS: hangTime,
-    landingPoint,
+    points,
+    normals,
+    spinRadPerSec,
+    maxHeightM,
+    hangTimeS: time,
+    totalDistanceM: Math.hypot(state.p.x, state.p.y),
+    lateralDriftM: state.p.y,
+    landingPoint: points[points.length - 1]!,
   };
 }

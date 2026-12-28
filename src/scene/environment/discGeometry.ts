@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 
-/** Standard disc radius in meters (~13.5 cm). */
-export const DISC_RADIUS = 0.135;
+import { DISC_RADIUS_M } from '@/physics/constants';
 
 let cachedGeometry: THREE.LatheGeometry | null = null;
 
@@ -26,7 +25,7 @@ export function getDiscGeometry(): THREE.LatheGeometry {
     [0.06, 0.0125],
     [0.0, 0.014],
   ];
-  const points = profile.map(([r, y]) => new THREE.Vector2(r, y));
+  const points = profile.map(([r, y]) => new THREE.Vector2((r * DISC_RADIUS_M) / 0.135, y));
   cachedGeometry = new THREE.LatheGeometry(points, 40);
   cachedGeometry.computeVertexNormals();
   return cachedGeometry;
