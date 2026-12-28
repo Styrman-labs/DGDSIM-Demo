@@ -36,24 +36,11 @@ async function play(webgl) {
     const aim = page.getByRole('slider', { name: 'Aim angle' });
     const result = page.getByRole('status');
     const capture = async (label) => {
-      if (process.env.COURSE_PREVIEWS) {
-        const shot = await page.screenshot({
+      if (process.env.COURSE_PREVIEWS)
+        await page.screenshot({
           path: resolve(process.env.COURSE_PREVIEWS, label + '.jpg'),
           quality: 90,
         });
-        // Temporary visual review of the local test fixture on this branch.
-        const thumb = await page.evaluate(async (jpeg) => {
-          const img = new Image();
-          img.src = 'data:image/jpeg;base64,' + jpeg;
-          await img.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.min(880, img.width);
-          canvas.height = Math.round((img.height * canvas.width) / img.width);
-          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          return canvas.toDataURL('image/jpeg', 0.6).split(',')[1];
-        }, shot.toString('base64'));
-        for (const chunk of thumb.match(/.{1,4096}/g)) console.log('VIEW', label, chunk);
-      }
     };
     const open = async () => {
       if (!webgl) await button('Controls').click();
@@ -98,6 +85,10 @@ async function play(webgl) {
       await page.mouse.wheel(0, -110);
       await page.getByText('Free', { exact: true }).waitFor();
       await button('Tee').click();
+      await page.keyboard.down('Space');
+      await page.getByText('Free', { exact: true }).waitFor();
+      await page.keyboard.up('Space');
+      await button('Tee').click();
     } else {
       const target = page.locator('rect[cursor="crosshair"]');
       const box = await target.boundingBox();
@@ -121,8 +112,17 @@ async function play(webgl) {
       await button('Go to disc').click();
       await page.getByTestId('landing-marker').waitFor();
       await capture('landing');
+      const marker = page.getByTestId('landing-marker');
+      const landingX = (await marker.boundingBox()).x;
       await page.keyboard.down('KeyD');
       await page.getByText('Free', { exact: true }).waitFor();
+      await page.waitForFunction(
+        (x) =>
+          Math.abs(
+            document.querySelector('[data-testid="landing-marker"]').getBoundingClientRect().x - x,
+          ) > 5,
+        landingX,
+      );
       await page.keyboard.up('KeyD');
       await button('Tee').click();
     } else {

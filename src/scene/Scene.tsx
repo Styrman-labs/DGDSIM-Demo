@@ -1,7 +1,8 @@
 import { Cottage } from './environment/Cottage';
 import { Canvas } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
-import { Suspense, useRef } from 'react';
+import { Suspense, useLayoutEffect, useRef } from 'react';
+import type { DirectionalLight } from 'three';
 import { showResult, useAppStore } from '@/store/app-store';
 import { AimLine } from './AimLine';
 import { Terrain } from './environment/Terrain';
@@ -21,6 +22,15 @@ import { BASKET_X, TEE_X } from '@/scene/coordinates';
 const SUN_POSITION: [number, number, number] = SUN.clone().multiplyScalar(180).toArray();
 
 function SceneLighting() {
+  const sunlight = useRef<DirectionalLight>(null);
+  const flight = useAppStore((s) => s.trajectories[0]);
+  const active = useAppStore((s) => s.isAnimating);
+  const landed = useAppStore((s) => s.isLanded);
+  // The sun and course stay fixed while exploring. Redraw shadows when the
+  // player changes pose, during playback and once after landing or skipping.
+  useLayoutEffect(() => {
+    if (sunlight.current) sunlight.current.shadow.needsUpdate = true;
+  }, [flight, active, landed]);
   return (
     <>
       {/* Sky/ground bounce fill */}
@@ -28,6 +38,8 @@ function SceneLighting() {
 
       {/* Warm key light with a shadow frustum fitted to the play area */}
       <directionalLight
+        ref={sunlight}
+        shadow-autoUpdate={active}
         position={SUN_POSITION}
         color="#ffdda3"
         intensity={3.25}

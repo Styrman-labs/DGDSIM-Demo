@@ -49,7 +49,7 @@ export function AimLine() {
         transparent
         opacity={active ? 0.45 : 0.95}
         depthWrite={false}
-        depthTest={false}
+        depthTest
         toneMapped={false}
         fog={false}
       />

@@ -140,6 +140,7 @@ function batch(geometry: BufferGeometry, capacity: number, shadow = true) {
 
 function plant() {
   const rand = randomStream(7331);
+  const detail = randomStream(412);
   const pick = (palette: string[]) => new Color(palette[Math.floor(rand() * palette.length)]!);
   const trunks = batch(new CylinderGeometry(0.56, 1, 1, 6), 1800);
   const firs = [
@@ -148,6 +149,8 @@ function plant() {
     batch(spruce(41, true), 1400, false),
   ];
   const leaves = batch(new DodecahedronGeometry(1), 3700);
+  const twigs = batch(new CylinderGeometry(0.23, 1, 1, 5), 1700, false);
+  const sprays = batch(new IcosahedronGeometry(1), 7600, false);
   const stones = batch(new IcosahedronGeometry(1), 1350);
   const grasses = batch(tuft(), 21000, false);
   const blooms = batch(new IcosahedronGeometry(1), 4200, false);
@@ -184,17 +187,52 @@ function plant() {
       return;
     }
     const tone = pick(birch);
-    // Secondary sprays break up the outside edge of each birch crown.
-    if (!far)
+    // Narrow forks and small sunlit leaf clusters outline the closer birches.
+    // A separate random sequence keeps scenery fixed when adding fine detail.
+    if (!far) {
+      for (let j = 0; j < 5; j++) {
+        const yaw = j * 2.4;
+        const reach = h * 0.091;
+        const rise = h * 0.26;
+        twigs.add(
+          x + (Math.sin(yaw) * reach) / 2,
+          y + h * (0.41 + 0.036 * j),
+          z + (Math.cos(yaw) * reach) / 2,
+          h * 0.009,
+          Math.hypot(reach, rise),
+          h * 0.009,
+          new Color('#968065'),
+          yaw,
+          Math.atan2(reach, rise),
+        );
+      }
       for (let j = 0; j < 21; j++) {
         const a = circle * rand();
         const f = rand();
         const r = h * (0.14 + 0.12 * rand()) * Math.sqrt(1 - f);
         const size = h * (0.044 + 0.043 * rand());
+        const cx = x + Math.cos(a) * r,
+          cy = y + h * (0.45 + f * 0.49),
+          cz = z + Math.sin(a) * r;
+        for (let k = 0; k < 5; k++) {
+          const angle = (k * circle) / 5 + a;
+          const radius = size * (0.29 + detail() * 0.29);
+          sprays.add(
+            cx + Math.cos(angle) * size * 0.85,
+            cy + (detail() - 0.4) * size,
+            cz + Math.sin(angle) * size * 0.85,
+            radius * 1.3,
+            radius,
+            radius,
+            tone.clone().multiplyScalar(0.65 + f * 0.72 + detail() * 0.65),
+            angle,
+            detail(),
+          );
+        }
         leaves.add(
-          x + Math.cos(a) * r,
-          y + h * (0.45 + f * 0.49),
-          z + Math.sin(a) * r,
+          cx,
+          cy,
+          cz,
           size,
           size * 1.1,
           size,
@@ -203,6 +241,7 @@ function plant() {
           rand(),
         );
       }
+    }
     for (let k = 0; k < 14; k++) {
       const a = k * 2.4,
         r = h * 0.157 * Math.sqrt(1 - k / 14);
@@ -253,7 +292,7 @@ function plant() {
     [-29, -22, 5.7, 1],
     [-30.4, -19, 7.6, 0],
     [-34, -17.2, 5.5, 0],
-    [-39, -17.3, 6.3, 1],
+    [-37.6, -16.7, 6.3, 1],
     [-44.2, -26, 9.1, 0],
     [-43, -28, 7.2, 0],
     [-43, -27.1, 4, 0],
@@ -412,7 +451,7 @@ function plant() {
         rand(),
       );
   }
-  return [trunks, ...firs, leaves, stones, grasses, blooms].map((b) => b.mesh);
+  return [trunks, ...firs, leaves, twigs, sprays, stones, grasses, blooms].map((b) => b.mesh);
 }
 
 export function Vegetation() {

@@ -27,5 +27,11 @@ export function terrainHeight(x: number, z: number) {
 export function trailDistance(x: number, z: number) {
   const t = clamp((-x - 39.5) / 35.5, 0, 1);
   const mid = -21.85 + 18.9 * t + 1.9 * Math.sin(t * Math.PI);
-  return Math.hypot(x + 39.5 + 35.5 * t, z - mid);
+  const trail = Math.hypot(x + 39.5 + 35.5 * t, z - mid);
+  if (x > -73 || z < -5 || z > 1) return trail;
+  // Join the near corner of the tee instead of stopping in the rough.
+  const dx = x + 75,
+    dz = z + 2.95;
+  const along = clamp((-2.32 * dx + 2.18 * dz) / (2.32 ** 2 + 2.18 ** 2), 0, 1);
+  return Math.min(trail, Math.hypot(dx + 2.32 * along, dz - 2.18 * along));
 }

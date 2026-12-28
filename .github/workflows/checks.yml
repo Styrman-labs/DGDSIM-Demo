@@ -23,7 +23,7 @@ jobs:
       - run: bun run test
       - run: bun run build
       - run: bun run test:browser
-        timeout-minutes: 4
+        timeout-minutes: 6
         env:
           COURSE_PREVIEWS: ${{ runner.temp }}/fjallvik
       - name: Save course previews
