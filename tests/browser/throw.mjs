@@ -35,6 +35,21 @@ async function play(webgl) {
     const button = (name) => page.getByRole('button', { name, exact: true });
     const aim = page.getByRole('slider', { name: 'Aim angle' });
     const result = page.getByRole('status');
+    // On software WebGL an entire throw can finish between two Playwright
+    // calls. Inspect the active control and result in the same browser frame.
+    async function launch(skip = false) {
+      const [playback] = await Promise.all([
+        page.waitForFunction((skip) => {
+          const button = document.querySelector('.throw-button');
+          if (button?.textContent.trim() !== 'Skip to landing') return false;
+          if (document.querySelector('[role="status"]')) return 'premature result';
+          if (skip) button.click();
+          return 'playing';
+        }, skip),
+        button('Simulate flight').click(),
+      ]);
+      assert.equal(await playback.jsonValue(), 'playing');
+    }
     const capture = async (label) => {
       if (process.env.COURSE_PREVIEWS)
         await page.screenshot({
@@ -102,10 +117,8 @@ async function play(webgl) {
     await button('Center on basket').click();
     await aim.press('ArrowRight');
     assert.equal(await aim.inputValue(), '0.1');
-    await button('Simulate flight').click();
-    await button('Skip to landing').waitFor();
-    assert.equal(await result.count(), 0);
     if (webgl) await button('Follow').click();
+    await launch();
     await result.waitFor({ timeout: 60000 });
     console.log(webgl ? 'WebGL' : 'Mobile plot', await result.innerText());
     if (webgl) {
@@ -133,8 +146,7 @@ async function play(webgl) {
       await capture('mobile-plot');
     }
     const original = await result.innerText();
-    await button('Simulate flight').click();
-    await button('Skip to landing').click();
+    await launch(true);
     await result.waitFor();
     assert.equal(await result.innerText(), original);
     await open();
