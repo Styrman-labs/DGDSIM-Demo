@@ -8,7 +8,7 @@ function carry(
   velocityMps: number,
   releaseMode: 'typical' | 'fixed',
 ) {
-  const s = { ...defaults, ...disc, velocityMps, releaseMode };
+  const s = { ...defaults, autoHeight: false, ...disc, velocityMps, releaseMode };
   const r = simulateThrow(s);
   return +r.totalDistanceM.toFixed(1);
 }

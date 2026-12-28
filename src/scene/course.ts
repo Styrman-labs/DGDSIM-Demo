@@ -1,3 +1,4 @@
+import { trees } from './environment/trees';
 import { LAKE_LEVEL_M, terrainHeight } from './environment/terrainShape';
 import { limits } from '@/lib/preferences';
 
@@ -32,3 +33,15 @@ export function basketMiss(point: { x: number; y: number }) {
     description: offsets.filter(Boolean).join(' · ') || 'At the pin',
   };
 }
+
+// The rendered trunks are tapered hexagonal cylinders. Use an average
+// collision radius and the same top height, excluding leaf clusters.
+export const courseContact = {
+  isWater: (x: number, y: number) => landingSurface({ x, y }) === 'Water',
+  trees: trees.map(({ x, z, h }) => ({
+    x: x - TEE_X,
+    y: z,
+    radius: h * 0.014 * 0.78,
+    height: h * 0.715 - 0.13,
+  })),
+};

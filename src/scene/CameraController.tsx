@@ -36,8 +36,8 @@ export function CameraController() {
     const offset = new Vector3(-4.65, 0.77, 0).applyAxisAngle(up, -heading);
     const follow = mode === 'follow' || mode === 'goToDisc';
     if (follow && landing) {
-      // From behind the marker look towards the basket. Use the same first
-      // contact as the results, even if a throw left the flat corridor.
+      // From behind the marker look towards the basket. Use the same final
+      // position as the results, even if a throw left the flat corridor.
       target.copy(toWorldPosition(landing));
       offset.set(target.x - BASKET_X, 0, target.z);
       if (offset.lengthSq() < 0.01) offset.set(-1, 0, 0);

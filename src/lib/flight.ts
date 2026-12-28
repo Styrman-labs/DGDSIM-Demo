@@ -1,16 +1,16 @@
-import {
-  airDensityFromConditions,
-  getAeroCoefficients,
-  massGramsToKg,
-  simulate,
-  type SimParams,
-} from '../physics';
+import { airDensityFromConditions, simulate, type SimParams } from '../physics';
+import { resolveMold } from './mold';
 import type { Preferences } from './preferences';
+import { releaseHeightFor } from './height';
 import { releaseFor } from './release';
 
 const radians = Math.PI / 180;
-export function simulateThrow(s: Preferences, surfaceHeightM?: SimParams['surfaceHeightM']) {
-  const coeffs = getAeroCoefficients(s, s);
+export function simulateThrow(
+  s: Preferences,
+  surfaceHeightM?: SimParams['surfaceHeightM'],
+  environment: SimParams['contact'] = { trees: [], isWater: () => false },
+) {
+  const { coeffs, massKg, radiusM, inertiaKgM2 } = resolveMold(s);
   const release = releaseFor(s);
   return simulate(
     {
@@ -18,7 +18,7 @@ export function simulateThrow(s: Preferences, surfaceHeightM?: SimParams['surfac
       hyzerRad: s.hyzerAngleDeg * radians,
       launchAngleRad: s.launchAngleDeg * radians,
       noseAngleRad: s.noseAngleDeg * radians,
-      throwHeightM: s.releaseHeightM,
+      throwHeightM: releaseHeightFor(s),
       spinMultiplier: release.spinMultiplier,
       spinRpm: release.spinRpm,
       throwType: s.throwType,
@@ -26,10 +26,13 @@ export function simulateThrow(s: Preferences, surfaceHeightM?: SimParams['surfac
     },
     {
       coeffs,
-      massKg: massGramsToKg(s.weightG),
+      massKg,
+      radiusM,
+      inertiaKgM2,
       rho: airDensityFromConditions(s.altitudeM, s.temperatureC, s.humidityPct / 100),
       groundElevationM: 0,
       surfaceHeightM,
+      contact: s.groundPhysics ? environment : undefined,
       wind: { speedMps: s.windSpeedMps, headingDeg: s.windHeadingDeg, gustFactor: 0 },
     },
     s.aimDeg,

@@ -5,6 +5,7 @@ import { aimAt, HOLE_M, surfaceHeightM } from './course';
 
 export function FlightChart() {
   const result = useAppStore((s) => s.trajectories[0])!;
+  const reference = useAppStore((s) => s.reference);
   const active = useAppStore((s) => s.isAnimating);
   const landed = useAppStore(showResult);
   const aim = useAppStore((s) => s.aimDeg);
@@ -17,10 +18,12 @@ export function FlightChart() {
   const { points, hangTimeS } = result;
 
   const plot = useMemo(() => {
-    const xMax = 25 * Math.ceil(points.reduce((max, p) => Math.max(max, p.x), HOLE_M + 10) / 25);
-    const xMin = 25 * Math.floor(points.reduce((min, p) => Math.min(min, p.x), 0) / 25);
-    const lateral = 5 * Math.ceil(points.reduce((max, p) => Math.max(max, Math.abs(p.y)), 25) / 5);
-    const height = 5 * Math.ceil(Math.max(10, result.maxHeightM) / 5);
+    const bounds = reference ? points.concat(reference.flight.points) : points;
+    const xMax = 25 * Math.ceil(bounds.reduce((max, p) => Math.max(max, p.x), HOLE_M + 10) / 25);
+    const xMin = 25 * Math.floor(bounds.reduce((min, p) => Math.min(min, p.x), 0) / 25);
+    const lateral = 5 * Math.ceil(bounds.reduce((max, p) => Math.max(max, Math.abs(p.y)), 25) / 5);
+    const height =
+      5 * Math.ceil(Math.max(10, result.maxHeightM, reference?.flight.maxHeightM ?? 0) / 5);
     const x = (meters: number) => 58 + (600 * (meters - xMin)) / (xMax - xMin);
     const top = (meters: number) => 123 + (72 * meters) / lateral;
     const minHeight = -1;
@@ -37,6 +40,8 @@ export function FlightChart() {
       .join(' ');
     return {
       xy,
+      basePlan: reference?.flight.points.map((p) => [x(p.x), top(p.y)].join(',')).join(' '),
+      baseSide: reference?.flight.points.map((p) => [x(p.x), elevation(p.z)].join(',')).join(' '),
       ground,
       elevation,
       lateral,
@@ -48,7 +53,7 @@ export function FlightChart() {
       plan: line('top'),
       side: line('y'),
     };
-  }, [points, result.maxHeightM]);
+  }, [points, result.maxHeightM, reference]);
 
   useEffect(() => {
     if (!active) return;
@@ -147,6 +152,12 @@ export function FlightChart() {
           <text x={plot.x(HOLE_M)} y="101" textAnchor="middle" fill="#ffd076" fontSize="15">
             Basket
           </text>
+          {reference && (
+            <g fill="none" stroke="#7dd3fc" strokeWidth="3" strokeDasharray="6 4">
+              <polyline points={plot.basePlan} />
+              <polyline points={plot.baseSide} />
+            </g>
+          )}
           {(active || landed) && (
             <g fill="none" stroke="#4fe0b0" strokeWidth="4" strokeLinejoin="round">
               <polyline ref={topPath} points={landed ? plot.plan.join(' ') : ''} />
@@ -167,6 +178,20 @@ export function FlightChart() {
               cy={landed ? last.y : plot.xy[0]!.y}
             />
           </g>
+          {landed && result.contact && (
+            <g stroke="#ffd076" fill="none" strokeWidth="3">
+              <circle
+                r="11"
+                cx={plot.x(result.contact.firstPoint.x)}
+                cy={plot.top(result.contact.firstPoint.y)}
+              />
+              <circle
+                r="11"
+                cx={plot.x(result.contact.firstPoint.x)}
+                cy={plot.elevation(result.contact.firstPoint.z)}
+              />
+            </g>
+          )}
           {!active && (
             <rect
               x="58"

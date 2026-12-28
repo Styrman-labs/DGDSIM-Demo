@@ -5,6 +5,7 @@ import { EnvPanel } from './EnvPanel';
 import { SimControls } from './SimControls';
 
 interface MainPanelProps {
+  onData: () => void;
   onToggleHelp: () => void;
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
@@ -15,7 +16,7 @@ interface MainPanelProps {
  * Right-hand control column. Single dark glass theme — the panels float
  * over the 3D scene.
  */
-export function MainPanel({ onToggleHelp, isOpen, setIsOpen, onSimulate }: MainPanelProps) {
+export function MainPanel({ onData, onToggleHelp, isOpen, setIsOpen, onSimulate }: MainPanelProps) {
   const preview = useAppStore((s) => s.previewFlight);
   const active = useAppStore((s) => s.isAnimating);
   const setThrow = useAppStore((s) => s.setThrow);
@@ -37,11 +38,16 @@ export function MainPanel({ onToggleHelp, isOpen, setIsOpen, onSimulate }: MainP
     <div className="absolute top-4 right-4 bottom-4 w-72 z-20 flex flex-col gap-2 pointer-events-none">
       {/* Toolbar */}
       <div className="panel-glass pointer-events-auto rounded-xl px-1.5 py-1 flex items-center gap-0.5">
-        <button onClick={onToggleHelp} className={toolBtn} title="How to play">
+        <button onClick={onToggleHelp} className={toolBtn} title="How to use the simulator">
           Help
         </button>
+        <button onClick={onData} className={toolBtn} title="Simulation data and sources">
+          Data
+        </button>
         <button
-          className={toolBtn + (preview ? ' text-emerald-300 bg-white/10' : '')}
+          className={
+            toolBtn + ' whitespace-nowrap' + (preview ? ' text-emerald-300 bg-white/10' : '')
+          }
           aria-pressed={preview}
           disabled={active}
           title="Show the predicted flight while adjusting settings"
@@ -56,7 +62,7 @@ export function MainPanel({ onToggleHelp, isOpen, setIsOpen, onSimulate }: MainP
 
       {/* Control sections */}
       <div className="panel-glass pointer-events-auto flex-1 overflow-y-auto rounded-xl">
-        <DiscSelector />
+        <DiscSelector onData={onData} />
         <ThrowPanel />
         <EnvPanel />
       </div>

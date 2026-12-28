@@ -1,3 +1,4 @@
+import { selectedMold } from '../data/catalog';
 import type { ThrowType } from '@/physics/types';
 
 export const discs = [
@@ -11,6 +12,7 @@ export const limits = {
   aimDeg: [-30, 30],
   spinRpm: [200, 2200],
   weightG: [140, 180],
+  diameterMm: [210, 220],
   altitudeM: [0, 3000],
   temperatureC: [-10, 40],
   humidityPct: [0, 100],
@@ -19,7 +21,7 @@ export const limits = {
   turn: [-5, 1],
   fade: [0, 5],
   velocityMps: [10, 38],
-  hyzerAngleDeg: [-30, 30],
+  hyzerAngleDeg: [-90, 90],
   launchAngleDeg: [-5, 25],
   noseAngleDeg: [-5, 15],
   releaseHeightM: [0.3, 1.8],
@@ -33,6 +35,12 @@ export type Preferences = Record<keyof typeof limits, number> & {
   throwType: ThrowType;
   releaseMode: 'typical' | 'fixed';
   previewFlight: boolean;
+  autoHeight: boolean;
+  groundPhysics: boolean;
+  moldId: string;
+  useStudies: boolean;
+  fieldFit: boolean;
+  customDiameter: boolean;
   wornIn: boolean;
   pronouncedDome: boolean;
   plasticType: 'TPU' | 'TPE';
@@ -43,6 +51,13 @@ export const defaults: Preferences = {
   aimDeg: 0,
   releaseMode: 'typical',
   previewFlight: false,
+  autoHeight: true,
+  groundPhysics: false,
+  moldId: '',
+  useStudies: true,
+  fieldFit: false,
+  customDiameter: false,
+  diameterMm: 212,
   wornIn: false,
   pronouncedDome: false,
   plasticType: 'TPU',
@@ -83,6 +98,16 @@ export function readPreferences(raw: string | null): Preferences {
       next.releaseMode = data.releaseMode;
     else if (data.releaseMode === undefined && data.velocityMps === next.velocityMps)
       next.releaseMode = 'fixed';
+    for (const k of ['autoHeight', 'groundPhysics', 'useStudies', 'customDiameter'] as const) {
+      if (typeof data[k] === 'boolean') next[k] = data[k];
+    }
+    if (typeof data.moldId === 'string') {
+      next.moldId = selectedMold({ ...next, moldId: data.moldId })?.id ?? '';
+      next.fieldFit = next.moldId === 'innova-wraith' && next.useStudies && data.fieldFit === true;
+    }
+    // Preserve deliberate height overrides saved before automatic height existed.
+    if (data.autoHeight === undefined && next.releaseHeightM !== defaults.releaseHeightM)
+      next.autoHeight = false;
     if (typeof data.previewFlight === 'boolean') next.previewFlight = data.previewFlight;
     if (typeof data.wornIn === 'boolean') next.wornIn = data.wornIn;
     if (typeof data.pronouncedDome === 'boolean') next.pronouncedDome = data.pronouncedDome;

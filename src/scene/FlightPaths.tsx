@@ -1,3 +1,4 @@
+import { useAppStore } from '@/store/app-store';
 import { Html, Line } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef, type RefObject } from 'react';
@@ -9,7 +10,7 @@ import { HOLE_M, landingSurface, surfaceHeightM } from './course';
 import { flightFraction } from './kinematics';
 
 interface FlightPathsProps {
-  flight: SimulationResult & { color: string };
+  flight: SimulationResult & { color: string; diameterMm: number };
   clock: RefObject<number>;
   landed: boolean;
 }
@@ -89,8 +90,30 @@ function toThree(p: { x: number; y: number; z: number }): [number, number, numbe
   return [p.x, p.z, p.y];
 }
 
+export function ReferencePath() {
+  const reference = useAppStore((s) => s.reference);
+  const path = useMemo(() => reference?.flight.points.map(toThree), [reference]);
+  if (!path || path.length < 2) return null;
+  return (
+    <Line
+      points={path}
+      color="#7dd3fc"
+      lineWidth={2}
+      transparent
+      depthWrite={false}
+      depthTest={false}
+      toneMapped={false}
+      fog={false}
+      dashed
+      dashSize={1.4}
+      gapSize={0.9}
+    />
+  );
+}
+
 export function FlightPaths({ flight, clock, landed }: FlightPathsProps) {
   const { points, color, landingPoint, hangTimeS } = flight;
+  const contact = flight.contact?.firstPoint;
   const path = useMemo(() => points.map(toThree), [points]);
   const landing = useMemo(() => toThree(landingPoint), [landingPoint]);
   const main = useRef<LineSegments2>(null);
@@ -131,6 +154,23 @@ export function FlightPaths({ flight, clock, landed }: FlightPathsProps) {
       />
       {landed && (
         <>
+          {contact && (
+            <mesh
+              position={[contact.x, contact.z + 0.045, contact.y]}
+              rotation={[-Math.PI / 2, 0, 0]}
+              renderOrder={3}
+            >
+              <ringGeometry args={[0.38, 0.5, 36]} />
+              <meshBasicMaterial
+                color="#ffd076"
+                toneMapped={false}
+                transparent
+                depthTest={false}
+                depthWrite={false}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+          )}
           {landingSurface(landingPoint) === 'Water' ? (
             <mesh
               position={[landing[0], landing[1] + 0.02, landing[2]]}
@@ -142,6 +182,7 @@ export function FlightPaths({ flight, clock, landed }: FlightPathsProps) {
           ) : (
             <>
               <mesh
+                scale={[flight.diameterMm / 212, 1, flight.diameterMm / 212]}
                 geometry={getDiscGeometry()}
                 position={[landing[0], landing[1] + 0.014, landing[2]]}
                 castShadow
@@ -157,7 +198,7 @@ export function FlightPaths({ flight, clock, landed }: FlightPathsProps) {
                 data-testid="landing-marker"
                 className="rounded-md bg-zinc-950/85 text-emerald-300 px-2 py-1"
               >
-                {flight.totalDistanceM.toFixed(1)} m
+                {Math.hypot(landingPoint.x, landingPoint.y).toFixed(1)} m{contact ? ' final' : ''}
               </strong>
               <span className="bg-emerald-300 w-0.5 h-5" />
               <span className="bg-emerald-300 size-2 rounded-full ring-2 ring-zinc-900/80" />

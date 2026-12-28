@@ -1,15 +1,23 @@
-import { MathUtils, Vector3 } from 'three';
+import { MathUtils, Quaternion, Vector3 } from 'three';
+import { athlete, handHeightM, TEE_SURFACE, type Footwork } from '../lib/height';
 import { SIM_DT_S } from '@/physics/constants';
-import type { ThrowType } from '@/physics/types';
-import { samplePose } from './throwerPose';
+import type { ThrowType, Vec3 } from '@/physics/types';
+import { samplePose, throwerMirror } from './throwerPose';
 
 export const RELEASE = 1.06;
-export const TEE_SURFACE = 0.12;
+export { TEE_SURFACE, type Footwork };
 const up = new Vector3(0, 1, 0);
 const { smoothstep, lerp } = MathUtils;
 // The skeleton is right-handed. Mirroring the root supplies the left-handed sign.
 export function localRoll(type: ThrowType, hyzerDeg: number) {
   return MathUtils.degToRad(hyzerDeg) * (type.endsWith('FH') ? 1 : -1);
+}
+
+/** Undo the heading and handedness already applied by the parent groups. */
+export function gripTilt(type: ThrowType, normal: Vec3, aimRad: number) {
+  const local = new Vector3(normal.x, normal.z, normal.y).applyAxisAngle(up, aimRad);
+  local.z *= throwerMirror(type);
+  return new Quaternion().setFromUnitVectors(up, local);
 }
 
 /** Fractional sample index normalized to [0,1]. Ground contact may cut the last step short. */
@@ -38,13 +46,15 @@ function hinge(root: Vector3, tip: Vector3, pole: Vector3, a: number, b: number)
 
 // Animate a right-handed local skeleton. The parent reflects all joints for lefties.
 // Release is pinned to physics (0, releaseHeight, 0), relative to the tee.
-export type Footwork = 'standstill' | 'step' | 'drive' | 'manual';
 export function delivery(
   type: ThrowType,
   time: number,
-  releaseHeight: number,
+  customHeight: number | undefined,
   style: Footwork = 'manual',
+  discTilt?: Quaternion,
 ) {
+  const handHeight = handHeightM(type, style);
+  const releaseHeight = customHeight ?? handHeight;
   // Scale the reach-back and stride, keeping the release fixed at the throw line.
   // Narrow the stance to keep both legs in reach throughout the swing. The standstill keeps both feet planted.
   const stride = style === 'standstill' ? 0 : style === 'step' ? 0.55 : 1;
@@ -57,12 +67,17 @@ export function delivery(
   const finish = smoothstep(time, RELEASE, 1.52);
   const settle = smoothstep(time, 1.55, 2.1);
   const push = (load - uncoil) * (0.55 + 0.45 * stride);
-  const dip = (1 - smoothstep(releaseHeight, 0.3, 1.1)) * (uncoil - finish);
-  const high = smoothstep(releaseHeight, 1.1, 1.8) * (uncoil - finish);
-  const lean = 0.12 + 0.14 * push + 0.7 * dip + 0.18 * finish - 0.11 * settle;
+  const dip = (1 - smoothstep(releaseHeight, 0.3, handHeight)) * (uncoil - finish);
+  const high = smoothstep(releaseHeight, handHeight, 1.8) * (uncoil - finish);
+  const lean = athlete.leanRad + 0.14 * push + 0.7 * dip + 0.18 * finish - 0.11 * settle;
   const pelvis = new Vector3(
     -0.76 + (-0.01 - 0.21 * load + 0.22 * step) * stride + 0.25 * uncoil + 0.09 * finish,
-    0.935 - 0.068 * push - 0.065 * step - 0.34 * dip + 0.055 * high + 0.056 * finish,
+    athlete.pelvis -
+      0.068 * push -
+      athlete.plantDrop * step -
+      0.34 * dip +
+      0.05 * high +
+      0.056 * finish,
     (fore ? -0.51 : 0.38) + (fore ? 0.1 : -0.19) * (uncoil - finish),
   );
   const yaw = fore
@@ -76,14 +91,18 @@ export function delivery(
       .applyAxisAngle(new Vector3(0, 0, 1), -lean)
       .applyAxisAngle(up, yaw)
       .add(pelvis);
-  const goal = new Vector3(-0.085, releaseHeight - TEE_SURFACE, fore ? 0.078 : 0.073);
+  // Keep the wrist at the rim even for a vertical roller, with the disc
+  // centre at the origin of the simulated trajectory.
+  const grip = new Vector3(0.085, 0, fore ? -0.078 : -0.073);
+  if (discTilt) grip.applyQuaternion(discTilt);
+  const goal = new Vector3(0, releaseHeight - TEE_SURFACE, 0).sub(grip);
   // An extreme low release needs a deeper plant. Move the body rather
   // than stretching the arm or letting the disc jump at handoff.
-  const reach = goal.clone().sub(local(0, 0.485, 0.192));
+  const reach = goal.clone().sub(local(0, athlete.shoulder, 0.192));
   const extra = Math.max(0, reach.length() - 0.625);
   pelvis.addScaledVector(reach.normalize(), extra * snap * (1 - finish));
-  const shoulder = local(0, 0.485, 0.192);
-  const freeShoulder = local(0, 0.485, -0.192);
+  const shoulder = local(0, athlete.shoulder, 0.192);
+  const freeShoulder = local(0, athlete.shoulder, -0.192);
   const hand = new Vector3();
   if (fore) {
     hand
@@ -161,7 +180,7 @@ export function delivery(
       tilt: plant ? 0 : stride * (-0.4 * finish + 0.29 * settle - 0.66 * roll),
     };
   });
-  const held = hand.clone().add(new Vector3(0.085, 0, fore ? -0.078 : -0.073));
+  const held = hand.clone().add(grip);
   const headYaw = 0.12 + 0.35 * push + 0.34 * (yaw - 1.1);
   return {
     pelvis,
@@ -177,6 +196,6 @@ export function delivery(
     freeHand,
     held,
     legs,
-    neck: local(0.032, 0.592, 0),
+    neck: local(0.032, athlete.neck, 0),
   };
 }

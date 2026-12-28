@@ -1,4 +1,6 @@
 import { releaseFor } from '@/lib/release';
+import { athlete, releaseHeightFor } from '@/lib/height';
+import { limits } from '@/lib/preferences';
 import { useAppStore } from '@/store/app-store';
 import { Tooltip } from './Tooltip';
 import { Slider } from './Slider';
@@ -12,13 +14,16 @@ const THROW_TYPES: { value: ThrowType; label: string }[] = [
   { value: 'LHBH', label: 'LHBH' },
   { value: 'LHFH', label: 'LHFH' },
 ];
+const standingHeight = (athlete.pelvis + athlete.neck + athlete.crown).toFixed(2);
 
 export function ThrowPanel() {
   const velocityMps = useAppStore((s) => s.velocityMps);
   const hyzerAngleDeg = useAppStore((s) => s.hyzerAngleDeg);
   const launchAngleDeg = useAppStore((s) => s.launchAngleDeg);
   const noseAngleDeg = useAppStore((s) => s.noseAngleDeg);
-  const releaseHeightM = useAppStore((s) => s.releaseHeightM);
+  const releaseHeightM = useAppStore(releaseHeightFor);
+  const autoHeight = useAppStore((s) => s.autoHeight);
+  const groundPhysics = useAppStore((s) => s.groundPhysics);
   const spinLevel = useAppStore((s) => s.spinLevel);
   const throwType = useAppStore((s) => s.throwType);
   const wobble = useAppStore((s) => s.wobble);
@@ -92,12 +97,41 @@ export function ThrowPanel() {
           label="Hyzer"
           display={`${hyzerAngleDeg > 0 ? '+' : ''}${hyzerAngleDeg}°`}
           tooltip="Disc tilt at release. Positive = hyzer (left edge down for RHBH). Negative = anhyzer."
-          min={-30}
-          max={30}
+          min={limits.hyzerAngleDeg[0]}
+          max={limits.hyzerAngleDeg[1]}
           step={1}
           value={hyzerAngleDeg}
           onChange={(v) => setThrow({ hyzerAngleDeg: v })}
         />
+
+        <div>
+          <SegGroup>
+            <SegItem active={hyzerAngleDeg === 0} onClick={() => setThrow({ hyzerAngleDeg: 0 })}>
+              Flat
+            </SegItem>
+            <SegItem active={hyzerAngleDeg === 10} onClick={() => setThrow({ hyzerAngleDeg: 10 })}>
+              10° hyzer
+            </SegItem>
+            <SegItem
+              active={
+                groundPhysics && hyzerAngleDeg === -78 && launchAngleDeg === 0 && noseAngleDeg === 0
+              }
+              onClick={() =>
+                setThrow({
+                  hyzerAngleDeg: -78,
+                  launchAngleDeg: 0,
+                  noseAngleDeg: 0,
+                  groundPhysics: true,
+                })
+              }
+            >
+              Roller
+            </SegItem>
+          </SegGroup>
+          <p className="mt-1.5 text-[10px] leading-snug text-zinc-400">
+            Roller sets −78° hyzer, zero launch and nose angles, and turns on ground physics.
+          </p>
+        </div>
 
         <Slider
           label="Launch angle"
@@ -122,16 +156,26 @@ export function ThrowPanel() {
           onChange={(v) => setThrow({ noseAngleDeg: v })}
         />
 
-        <Slider
-          label="Release height"
-          display={`${releaseHeightM.toFixed(1)} m`}
-          tooltip="Height of the disc at the moment of release."
-          min={0.3}
-          max={1.8}
-          step={0.1}
-          value={releaseHeightM}
-          onChange={(v) => setThrow({ releaseHeightM: v })}
-        />
+        <div className="space-y-2">
+          <Slider
+            label="Release height"
+            display={`${releaseHeightM.toFixed(2)} m`}
+            tooltip={`The ${standingHeight} m thrower's hand sets the disc height above the fairway, including the 12 cm tee pad. Drag to override.`}
+            min={limits.releaseHeightM[0]}
+            max={limits.releaseHeightM[1]}
+            step={0.01}
+            value={releaseHeightM}
+            onChange={(v) => setThrow({ releaseHeightM: v, autoHeight: false })}
+          />
+          <SegGroup>
+            <SegItem active={autoHeight} onClick={() => setThrow({ autoHeight: true })}>
+              Hand height
+            </SegItem>
+            <SegItem active={!autoHeight} onClick={() => setThrow({ autoHeight: false })}>
+              Custom
+            </SegItem>
+          </SegGroup>
+        </div>
 
         {/* Spin */}
         <div>

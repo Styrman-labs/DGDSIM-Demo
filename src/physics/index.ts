@@ -14,7 +14,7 @@ export type { AeroCoefficients } from './types';
 export type { ModifierParams } from './types';
 export type { WindConfig } from './types';
 export type { ThrowConfig } from './types';
-export type { SimParams } from './types';
+export type { SimParams, ContactEnvironment, ContactResult } from './types';
 export type { SimulationResult } from './types';
 
 // ============================================================================
@@ -69,13 +69,7 @@ export {
 // Wind
 // ============================================================================
 
-export {
-  decomposeWind,
-  applyWind,
-  applyWindWithGusts,
-  relativeWindSpeed,
-  noWind,
-} from './wind';
+export { decomposeWind, applyWind, applyWindWithGusts, relativeWindSpeed, noWind } from './wind';
 
 // ============================================================================
 // Simulation

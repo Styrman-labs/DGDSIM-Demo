@@ -62,14 +62,7 @@ export const generic = getAeroCoefficients(
 
 // Effective coefficients fitted to *these* throws. Do not treat this fit as
 // independent validation, or apply it to every disc with the same ratings.
-export const fitted: AeroCoefficients = {
-  CL0: 0.166,
-  CL_alpha: 2.21,
-  CD0: 0.0407,
-  CD_alpha: 1.77,
-  CM0: -0.01735,
-  CM_alpha: 0.294,
-};
+export { wraithFit as fitted } from '../../src/data/calibration';
 
 export function replay(t: (typeof tracks)[number], coeffs: AeroCoefficients) {
   const d = Math.PI / 180;

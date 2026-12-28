@@ -10,6 +10,9 @@ export interface Vec3 {
   z: number;
 }
 
+/** Integrator state. Position and velocity are SI, spin is signed rad/s. */
+export type MotionState = { p: Vec3; v: Vec3; n: Vec3; spin: number };
+
 /** Manufacturer flight ratings, meaningful mainly within a product line */
 export interface FlightNumbers {
   /** Speed: 1–14 (higher generally means a sharper, lower-drag rim) */
@@ -108,6 +111,23 @@ export interface ThrowConfig {
   wobble: number;
 }
 
+/** Fixed course coordinates in metres. Height is measured from the local ground. */
+export interface ContactEnvironment {
+  isWater: (x: number, y: number) => boolean;
+  trees: readonly { x: number; y: number; radius: number; height: number }[];
+}
+
+export interface ContactResult {
+  firstPoint: Vec3;
+  firstTimeS: number;
+  skips: number;
+  /** Horizontal path lengths, excluding time airborne between bounces. */
+  rollM: number;
+  slideM: number;
+  treeHits: number;
+  water: boolean;
+}
+
 /** Simulation parameters combining aerodynamics, mass, and environment */
 export interface SimParams {
   /** Aerodynamic coefficients */
@@ -125,6 +145,8 @@ export interface SimParams {
   groundElevationM: number;
   /** Optional surface height in the fixed course frame, overriding the plane. */
   surfaceHeightM?: (x: number, y: number) => number;
+  /** Omit to end the flight at first ground or water contact and ignore obstacles. */
+  contact?: ContactEnvironment;
 }
 
 /** Complete flight simulation result */
@@ -138,10 +160,12 @@ export interface SimulationResult {
   totalDistanceM: number;
   /** Maximum height reached, meters */
   maxHeightM: number;
-  /** Lateral drift from intended heading, meters (positive = right of aim) */
+  /** Final lateral drift from intended heading, meters (positive = right of aim) */
   lateralDriftM: number;
-  /** Total flight time, seconds */
+  /** Time to the last sample, including ground motion when enabled. */
   hangTimeS: number;
-  /** Final landing position (x, y, z) */
+  /** First ground/water contact and motion after it, when enabled. */
+  contact?: ContactResult;
+  /** Final position (x, y, z), after any ground travel. */
   landingPoint: Vec3;
 }

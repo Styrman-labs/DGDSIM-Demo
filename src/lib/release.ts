@@ -1,3 +1,4 @@
+import { diameterFor } from './mold';
 import { estimateSpinRpm } from '../physics/simulation';
 import type { Preferences } from './preferences';
 
@@ -18,6 +19,8 @@ export function releaseFor(p: Preferences) {
   const velocityMps = p.velocityMps * (fixed ? 1 : pace);
   const spinMultiplier = { low: 0.75, normal: 1, high: 1.25, rpm: 1 }[p.spinLevel];
   const spinRpm =
-    p.spinLevel === 'rpm' ? p.spinRpm : estimateSpinRpm(velocityMps, p.throwType, spinMultiplier);
+    p.spinLevel === 'rpm'
+      ? p.spinRpm
+      : estimateSpinRpm(velocityMps, p.throwType, spinMultiplier, diameterFor(p) / 2000);
   return { style, velocityMps, spinMultiplier, spinRpm } as const;
 }

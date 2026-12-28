@@ -1,4 +1,13 @@
-import type { Vec3, ThrowConfig, SimParams, SimulationResult, ThrowType } from './types';
+import type {
+  Vec3,
+  ThrowConfig,
+  SimParams,
+  SimulationResult,
+  ThrowType,
+  MotionState as State,
+} from './types';
+import { createContact } from './contact';
+import { add, scale, unit, dot, cross } from './vector';
 import { polar } from './coefficients';
 import { decomposeWind } from './wind';
 import {
@@ -24,23 +33,6 @@ export function estimateSpinRpm(
   // TechDisc advance ratio ωR/v. An estimate for drives, not a spin constraint.
   return ((type.endsWith('BH') ? 0.5 : 0.3) * velocity * multiplier * 30) / (Math.PI * radius);
 }
-
-type State = { p: Vec3; v: Vec3; n: Vec3; spin: number };
-
-const add = (a: Vec3, b: Vec3, k: number): Vec3 => ({
-  x: a.x + b.x * k,
-  y: a.y + b.y * k,
-  z: a.z + b.z * k,
-});
-const scale = (a: Vec3, k: number): Vec3 => ({ x: a.x * k, y: a.y * k, z: a.z * k });
-const length = (a: Vec3) => Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
-const unit = (a: Vec3) => scale(a, 1 / Math.max(1e-10, length(a)));
-const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
-const cross = (a: Vec3, b: Vec3): Vec3 => ({
-  x: a.y * b.z - a.z * b.y,
-  y: a.z * b.x - a.x * b.z,
-  z: a.x * b.y - a.y * b.x,
-});
 
 function release(c: ThrowConfig, radius: number): State {
   const sign = spinSign(c.throwType);
@@ -87,8 +79,8 @@ function rk4(s: State, t: number, dt: number, derivative: (s: State, t: number) 
   );
 }
 
-/** Integrate in aim-relative coordinates and return the path in fixed course
- * coordinates. Heading is clockwise from the tee-to-basket line, in degrees. */
+/** Rotate the release into fixed course coordinates and integrate there.
+ * Heading is clockwise from the tee-to-basket line, in degrees. */
 export function simulate(
   config: ThrowConfig,
   params: SimParams,
@@ -97,7 +89,7 @@ export function simulate(
   const { coeffs, massKg, rho, wind, groundElevationM: ground } = params;
   const radius = params.radiusM ?? DISC_RADIUS_M;
   const inertia = params.inertiaKgM2 ?? momentOfInertia(massKg, radius);
-  const { headwind, crosswind } = decomposeWind(wind, throwHeadingDeg);
+  const { headwind, crosswind } = decomposeWind(wind, 0);
   const air = { x: -headwind, y: crosswind, z: 0 };
   const area = Math.PI * radius ** 2;
 
@@ -132,55 +124,78 @@ export function simulate(
     sin = Math.sin(heading);
   const toCourse = ({ x, y, z }: Vec3) => ({ x: cos * x - sin * y, y: sin * x + cos * y, z });
   const elevation = (p: Vec3) => params.surfaceHeightM?.(p.x, p.y) ?? ground;
+  const contact =
+    params.contact &&
+    createContact(params.contact, elevation, radius, inertia / (massKg * radius * radius));
   let state = release(config, radius);
-  const points = [toCourse(state.p)],
-    normals = [toCourse(state.n)],
+  state.v = toCourse(state.v);
+  state.n = toCourse(state.n);
+  const points = [state.p],
+    normals = [state.n],
     spinRadPerSec = [state.spin];
   let maxHeightM = state.p.z,
     time = 0;
-  let clearance = state.p.z - elevation(points[0]!);
-  for (let i = 0; i < MAX_SIM_ITERATIONS; i++) {
-    const next = rk4(state, time, SIM_DT_S, derivative);
-    const nextPoint = toCourse(next.p);
-    const gap = nextPoint.z - elevation(nextPoint);
-    const contact = gap <= 0;
-    // Refine only the crossing step. The final sample may be fractional and
-    // must use the same time for position, disc attitude and spin.
-    if (contact) {
-      let lo = 0,
-        hi = SIM_DT_S;
-      let dt = hi * Math.max(0, clearance / Math.max(1e-12, clearance - gap));
-      for (let j = 0; j < 12; j++) {
-        const sample = rk4(state, time, dt, derivative);
-        const point = toCourse(sample.p);
-        const above = point.z - elevation(point);
-        if (Math.abs(above) < 1e-6) break;
-        if (above > 0) lo = dt;
-        else hi = dt;
-        dt = (lo + hi) / 2;
+  let done = false;
+  for (let i = 0; i < MAX_SIM_ITERATIONS && !done; i++) {
+    // Resolve impact within a step and consume its remainder before sampling.
+    // Playback expects exactly 5 ms between all but the last two samples.
+    let remaining = SIM_DT_S;
+    while (remaining > 1e-12) {
+      if (contact && !contact.airborne) {
+        state = contact.move(state, remaining);
+        time += remaining;
+        done = contact.stopped;
+        break;
       }
-      state = rk4(state, time, dt, derivative);
-      state.p.z = elevation(toCourse(state.p));
+      const next = rk4(state, time, remaining, derivative);
+      const gap = next.p.z - elevation(next.p);
+      const trunk = contact?.sweep(state.p, next.p);
+      let dt = remaining;
+      if (gap <= 0) {
+        const clearance = state.p.z - elevation(state.p);
+        let lo = 0,
+          hi = remaining;
+        dt = hi * Math.max(0, clearance / Math.max(1e-12, clearance - gap));
+        for (let j = 0; j < 12; j++) {
+          const sample = rk4(state, time, dt, derivative);
+          const above = sample.p.z - elevation(sample.p);
+          if (Math.abs(above) < 1e-6) break;
+          if (above > 0) lo = dt;
+          else hi = dt;
+          dt = (lo + hi) / 2;
+        }
+      }
+      if (contact && trunk && trunk.fraction * remaining <= dt) {
+        // Use a minimum time increment for mutually overlapping trunks.
+        dt = Math.min(remaining, Math.max(1e-4, trunk.fraction * remaining));
+        state = contact.deflect(rk4(state, time, dt, derivative), trunk);
+      } else if (gap <= 0) {
+        state = rk4(state, time, dt, derivative);
+        state.p.z = elevation(state.p);
+        if (contact) state = contact.impact(state, time + dt);
+        done = !contact || contact.stopped;
+      } else {
+        state = next;
+      }
       time += dt;
-    } else {
-      state = next;
-      clearance = gap;
-      time += SIM_DT_S;
+      remaining -= dt;
+      if (done) break;
     }
-    points.push(contact ? toCourse(state.p) : nextPoint);
-    normals.push(toCourse(state.n));
+    points.push(state.p);
+    normals.push(state.n);
     spinRadPerSec.push(state.spin);
     maxHeightM = Math.max(maxHeightM, state.p.z);
-    if (contact) break;
   }
+  const first = contact?.result?.firstPoint ?? state.p;
   return {
     points,
     normals,
     spinRadPerSec,
     maxHeightM,
     hangTimeS: time,
-    totalDistanceM: Math.hypot(state.p.x, state.p.y),
-    lateralDriftM: state.p.y,
-    landingPoint: points[points.length - 1]!,
+    totalDistanceM: Math.hypot(first.x, first.y),
+    lateralDriftM: state.p.y * cos - state.p.x * sin,
+    landingPoint: state.p,
+    ...(contact?.result && { contact: contact.result }),
   };
 }

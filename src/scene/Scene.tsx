@@ -11,7 +11,7 @@ import { Vegetation } from './environment/Vegetation';
 import { DistanceMarkers } from './environment/DistanceMarkers';
 import { Horizon } from './environment/Horizon';
 import Sky, { FOG_COLOR, SUN } from './environment/Sky';
-import { FlightPaths } from './FlightPaths';
+import { FlightPaths, ReferencePath } from './FlightPaths';
 
 import { Thrower } from './Thrower';
 import { CameraController } from './CameraController';
@@ -120,6 +120,7 @@ export function Scene() {
           <TeePad />
 
           <AimLine />
+          <ReferencePath />
           {(isAnimating || isLanded) && (
             <FlightPaths flight={flight} clock={clock} landed={isLanded} />
           )}

@@ -4,6 +4,7 @@ import { AimControl } from '@/ui/AimControl';
 import { MainPanel } from '@/ui/MainPanel';
 import { SimControls } from '@/ui/SimControls';
 import { ResultsPanel } from '@/ui/ResultsPanel';
+import { DataOverlay } from '@/ui/DataOverlay';
 import { HelpOverlay } from '@/ui/HelpOverlay';
 
 const Scene = lazy(() => import('@/scene/Scene').then((m) => ({ default: m.Scene })));
@@ -32,6 +33,7 @@ function App() {
     return () => compact.removeEventListener('change', resize);
   }, []);
 
+  const [showData, setShowData] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
 
   return (
@@ -63,6 +65,7 @@ function App() {
 
       <AimControl show3D={show3D} open={overlay !== 'scene'} />
       <MainPanel
+        onData={() => setShowData(true)}
         onToggleHelp={() => setShowHelp((s) => !s)}
         isOpen={overlay === 'controls'}
         setIsOpen={(open) => setOverlay(open ? 'controls' : 'scene')}
@@ -97,6 +100,7 @@ function App() {
         </div>
       )}
 
+      {showData && <DataOverlay onClose={() => setShowData(false)} />}
       {showHelp && <HelpOverlay show3D={show3D} onClose={() => setShowHelp(false)} />}
     </div>
   );

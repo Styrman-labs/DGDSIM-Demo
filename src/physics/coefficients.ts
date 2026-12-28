@@ -33,17 +33,23 @@ export const massGramsToKg = (weightG: number) => weightG / 1000;
 export function getAeroCoefficients(
   { speed, glide, turn, fade }: FlightNumbers,
   { pronouncedDome, wornIn, plasticType }: ModifierParams,
+  calibrated: Partial<AeroCoefficients> = {},
 ): AeroCoefficients {
   // Wear tends to increase turn and soften the finish. Small offsets only:
   // a material label or dome alone does not determine a disc's stability.
   const wear = wornIn ? 1 : 0;
+  // The study describes the reference disc. Apply each optional setup
+  // adjustment only once, after replacing coefficients with available data.
   return {
-    CL0: glideToCL0(glide, speed) + (pronouncedDome ? 0.009 : 0),
-    CL_alpha: interpolate(speed, 2),
-    CD0: speedToCD0(speed) + (pronouncedDome ? 0.001 : 0),
-    CD_alpha: interpolate(speed, 4),
-    CM0: turnToCM0(turn, speed) - 0.0025 * wear - (plasticType === 'TPE' ? 0.0007 : 0),
-    CM_alpha: fadeToCMAlpha(fade, speed) * (1 - 0.12 * wear),
+    CL0: (calibrated.CL0 ?? glideToCL0(glide, speed)) + (pronouncedDome ? 0.009 : 0),
+    CL_alpha: calibrated.CL_alpha ?? interpolate(speed, 2),
+    CD0: (calibrated.CD0 ?? speedToCD0(speed)) + (pronouncedDome ? 0.001 : 0),
+    CD_alpha: calibrated.CD_alpha ?? interpolate(speed, 4),
+    CM0:
+      (calibrated.CM0 ?? turnToCM0(turn, speed)) -
+      0.0025 * wear -
+      (plasticType === 'TPE' ? 0.0007 : 0),
+    CM_alpha: (calibrated.CM_alpha ?? fadeToCMAlpha(fade, speed)) * (1 - 0.12 * wear),
   };
 }
 

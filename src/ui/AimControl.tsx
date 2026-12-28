@@ -66,6 +66,9 @@ export function AimControl({ show3D, open }: { show3D: boolean; open: boolean })
           <>
             <strong className="text-emerald-300">{result.totalDistanceM.toFixed(1)} m carry</strong>
             {' · '}
+            {result.contact && (
+              <>{Math.hypot(result.landingPoint.x, result.landingPoint.y).toFixed(1)} m final · </>
+            )}
             {miss.distance.toFixed(1)} m to basket
             <div className="text-zinc-200">
               {landingSurface(result.landingPoint)} · {miss.description}

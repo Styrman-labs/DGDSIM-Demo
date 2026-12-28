@@ -7,7 +7,7 @@ import { DiscMesh } from './environment/DiscModel';
 import { RELEASE, flightFraction } from './kinematics';
 
 export interface AnimatedDiscProps {
-  flight: SimulationResult;
+  flight: SimulationResult & { diameterMm: number };
   isAnimating: boolean;
   onComplete: () => void;
   clock: RefObject<number>;
@@ -59,7 +59,7 @@ export function AnimatedDisc({ flight, isAnimating, onComplete, clock }: Animate
     if (t === 1) onComplete();
   }, -1);
   return (
-    <group ref={disc} visible={false}>
+    <group ref={disc} scale={[flight.diameterMm / 212, 1, flight.diameterMm / 212]} visible={false}>
       <DiscMesh color="#ff781d" emissive="#772200" emissiveIntensity={1} castShadow />
       <mesh position={[0, 0.013, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.075, 0.08, 32, 1, 0, 5.3]} />

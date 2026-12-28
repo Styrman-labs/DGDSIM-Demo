@@ -17,12 +17,7 @@ import {
 import { terrainHeight } from './terrainShape';
 import { fbm2 } from './noise';
 
-function randomStream(seed: number) {
-  return () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-}
+import { randomStream, trees, understorySeed } from './trees';
 
 const circle = 2 * Math.PI;
 type Point = [number, number, number];
@@ -92,7 +87,12 @@ function tuft() {
     const a = rand() * circle,
       u = 0.034 * Math.sin(a),
       v = 0.034 * Math.cos(a);
-    g.face([x - u, 0, z - v], [x + u, 0, z + v], [x * 1.52 + 0.22, h, z * 1.46], 0.54 + rand() * 0.7);
+    g.face(
+      [x - u, 0, z - v],
+      [x + u, 0, z + v],
+      [x * 1.52 + 0.22, h, z * 1.46],
+      0.54 + rand() * 0.7,
+    );
   }
   return g.finish();
 }
@@ -134,20 +134,24 @@ function batch(geometry: BufferGeometry, capacity: number, shadow = true) {
 }
 
 function plant() {
-  const rand = randomStream(7331);
+  const rand = randomStream(understorySeed);
   const pick = (palette: string[]) => new Color(palette[Math.floor(rand() * palette.length)]!);
   const trunks = batch(new CylinderGeometry(0.56, 1, 1, 6), 1800);
-  const firs = [batch(spruce(12), 500), batch(spruce(23), 500), batch(spruce(41, true), 1400, false)];
+  const firs = [
+    batch(spruce(12), 500),
+    batch(spruce(23), 500),
+    batch(spruce(41, true), 1400, false),
+  ];
   const leaves = batch(new DodecahedronGeometry(1), 2150);
   const stones = batch(new IcosahedronGeometry(1), 900);
   const grasses = batch(tuft(), 17500, false);
   const blooms = batch(new IcosahedronGeometry(1), 2900, false);
   const pines = ['#244e43', '#285843', '#376756', '#254e41', '#386345', '#203f39'];
   const birch = ['#ed992b', '#bcb541', '#eda831', '#dc641d', '#c16a22', '#c7b037'];
-  function tree(x: number, z: number, h: number, deciduous = false) {
-    const y = terrainHeight(x, z) - 0.13;
-    if (y < -0.22) return;
-    const width = h * (0.75 + 0.46 * rand());
+  for (const { x, y, z, h, width, deciduous, foliageSeed } of trees) {
+    const rand = randomStream(foliageSeed);
+    const treeColor = (palette: string[]) =>
+      new Color(palette[Math.floor(rand() * palette.length)]!);
     const far = Math.abs(z) > 34 || Math.abs(x) > 90;
     trunks.add(
       x,
@@ -159,7 +163,7 @@ function plant() {
       new Color(deciduous ? '#c4b397' : '#493429'),
     );
     if (!deciduous) {
-      const tint = pick(pines).multiplyScalar(0.7 + rand() * 0.6);
+      const tint = treeColor(pines).multiplyScalar(0.7 + rand() * 0.6);
       firs[far ? 2 : rand() > 0.5 ? 0 : 1]!.add(
         x,
         y,
@@ -172,9 +176,9 @@ function plant() {
         0,
         (rand() - 0.5) * 0.069,
       );
-      return;
+      continue;
     }
-    const tone = pick(birch);
+    const tone = treeColor(birch);
     for (let k = 0; k < 14; k++) {
       const a = k * 2.4,
         r = h * 0.157 * Math.sqrt(1 - k / 14);
@@ -192,37 +196,6 @@ function plant() {
       );
     }
   }
-  for (let i = 0; i < 1000; i++) {
-    const x = (rand() - 0.5) * 277,
-      z = (rand() - 0.5) * 263;
-    const distance = Math.hypot(x, z);
-    if (distance > 142 || (Math.abs(x) < 105 && Math.abs(z) < 18 + 5 * Math.sin(0.08 * x))) continue;
-    if (z < 0 && z > -86 && x > -90 && x < 82) continue;
-    tree(x, z, 4.2 + rand() * 12, Math.abs(z) < 46 && rand() < 0.16);
-  }
-  // Frame the tee but leave an uninterrupted view over the inlet.
-  for (const [x, z, h, b] of [
-    [-71, -6.9, 8, 0],
-    [-68, -8.7, 4.7, 1],
-    [-65, -9, 8, 0],
-    [-59, -13, 6, 0],
-    [-57, -14, 4, 1],
-    [-49, 13, 9, 1],
-    [-58, 12, 11, 0],
-    [-45, 11, 12, 0],
-    [-21, 13, 8, 1],
-    [9, 14, 10, 1],
-    [-71, 6, 8, 0],
-    [-67, 6, 5.5, 1],
-    [-63, 8, 12, 0],
-    [-70, 8, 13, 0],
-    [-73, 7, 5, 0],
-    [63, -15, 6, 1],
-    [82, -12, 10, 0],
-    [84, -10, 5.5, 1],
-    [90, 11, 7, 1],
-  ] as const)
-    tree(x, z, h, b === 1);
   for (let i = 0; i < 135; i++) {
     const x = -82 + rand() * 169,
       z = (rand() > 0.5 ? 1 : -1) * (10 + rand() * 7.2);
@@ -260,7 +233,9 @@ function plant() {
     const patch = fbm2(x * 0.71, z * 0.83, 12, 2);
     const h = tall ? 0.07 + rand() * 0.51 * patch : 0.028 + rand() * 0.049;
     const tint = pick(
-      tall ? ['#85832c', '#ccb352', '#7a8835', '#97a545', '#b3913c'] : ['#688439', '#90a94b', '#a1b951'],
+      tall
+        ? ['#85832c', '#ccb352', '#7a8835', '#97a545', '#b3913c']
+        : ['#688439', '#90a94b', '#a1b951'],
     );
     grasses.add(x, y - 0.018, z, h * 0.97, h, h, tint, rand() * circle);
     if (tall && patch > 0.54 && rand() < 0.32) {
@@ -289,7 +264,17 @@ function plant() {
       const h = 0.09 + rand() * 0.21;
       grasses.add(u, 0, v, 0.2, h, 0.17, pick(['#849827', '#869624', '#6f8929']), rand() * circle);
       if (j % 2 === 0)
-        blooms.add(u, h * 0.81, v, 0.021, petal.b > petal.r ? 0.074 : 0.018, 0.021, petal, rand(), 0.22);
+        blooms.add(
+          u,
+          h * 0.81,
+          v,
+          0.021,
+          petal.b > petal.r ? 0.074 : 0.018,
+          0.021,
+          petal,
+          rand(),
+          0.22,
+        );
     }
   }
   return [trunks, ...firs, leaves, stones, grasses, blooms].map((b) => b.mesh);
