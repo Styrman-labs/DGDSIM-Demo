@@ -1,120 +1,69 @@
-import { useState } from 'react';
-import { discs, limits } from '@/lib/preferences';
+import { discs } from '@/lib/preferences';
 import { useAppStore } from '@/store/app-store';
-import { Section } from './Section';
-import { SegGroup, SegItem } from './Seg';
-import { Slider } from './Slider';
 
+const colors = ['#73d3ba', '#8bc2ff', '#ffbf52', '#ff8469'];
 const fields = ['speed', 'glide', 'turn', 'fade'] as const;
+
 export function DiscSelector() {
-  const speed = useAppStore((s) => s.speed),
-    glide = useAppStore((s) => s.glide),
-    turn = useAppStore((s) => s.turn),
-    fade = useAppStore((s) => s.fade);
-  const weight = useAppStore((s) => s.weightG);
-  const dome = useAppStore((s) => s.pronouncedDome);
-  const worn = useAppStore((s) => s.wornIn);
-  const plastic = useAppStore((s) => s.plasticType);
-  const values = { speed, glide, turn, fade };
+  const speed = useAppStore((s) => s.speed);
   const set = useAppStore((s) => s.setThrow);
-  const [edit, setEdit] = useState(false);
-  const chosen = discs.find((d) => fields.every((k) => values[k] === d[k]));
+  const chosen = discs.find((d) => d.speed === speed)!;
   return (
-    <>
-      <Section title="Disc">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-semibold text-white">
-            {chosen?.name ?? 'Custom'}
-            {chosen?.name === 'Fairway' || chosen?.name === 'Distance' ? ' driver' : ''}
-          </h2>
+    <section aria-label="Disc profiles">
+      <div className="profile-grid">
+        {discs.map(({ name, speed, glide, turn, fade }, i) => (
           <button
-            aria-expanded={edit}
-            className="text-xs text-emerald-300 hover:text-white"
-            onClick={() => setEdit(!edit)}
+            key={name}
+            type="button"
+            aria-pressed={chosen.name === name}
+            onClick={() => set({ speed, glide, turn, fade })}
           >
-            {edit ? 'Done' : 'Edit ratings'}
+            <svg
+              width="29"
+              height="22"
+              viewBox="0 0 36 25"
+              aria-hidden="true"
+              style={{ color: colors[i] }}
+              transform="rotate(-16)"
+            >
+              <ellipse
+                cx="18"
+                cy="14"
+                rx="16"
+                ry={6.8 - i * 0.66}
+                fill="currentColor"
+                opacity=".6"
+              />
+              <ellipse cx="18" cy="11.5" rx="16" ry={6.8 - i * 0.66} fill="currentColor" />
+              <ellipse
+                cx="18"
+                cy="11.5"
+                rx={13 - i}
+                ry={4.9 - i * 0.65}
+                fill="none"
+                stroke="#181911"
+                opacity=".3"
+              />
+              <path
+                d="M7 11Q12 7 21 8"
+                stroke="white"
+                opacity=".6"
+                strokeLinecap="round"
+                fill="none"
+              />
+            </svg>
+            {name}
           </button>
-        </div>
-        <div className="grid grid-cols-4 text-center gap-1">
-          {fields.map((k) => (
-            <div key={k} className="rounded-lg bg-white/5 py-1.5">
-              <div className="text-[9px] tracking-wide uppercase text-zinc-300">{k}</div>
-              <div className="text-white font-bold tabular">{values[k]}</div>
-            </div>
-          ))}
-        </div>
-        {edit &&
-          fields.map((k) => (
-            <Slider
-              key={k}
-              label={'Disc ' + k}
-              min={limits[k][0]}
-              max={limits[k][1]}
-              step={0.5}
-              value={values[k]}
-              display={String(values[k])}
-              onChange={(v) => set({ [k]: v })}
-            />
-          ))}
-        <div className="grid grid-cols-2 gap-1.5">
-          {discs.map((d) => (
-            <button
-              type="button"
-              className="seg-btn"
-              key={d.name}
-              aria-pressed={chosen === d}
-              data-active={chosen === d}
-              onClick={() => set({ speed: d.speed, glide: d.glide, turn: d.turn, fade: d.fade })}
-            >
-              {d.name}
-            </button>
-          ))}
-        </div>
-      </Section>
-      <Section
-        title={`Disc setup · ${weight} g${worn ? ' · worn' : ''}${dome ? ' · dome' : ''} · ${plastic}`}
-        defaultOpen={false}
-      >
-        <Slider
-          label="Weight"
-          min={140}
-          max={180}
-          step={1}
-          value={weight}
-          display={`${weight} g`}
-          onChange={(weightG) => set({ weightG })}
-        />
-        <SegGroup>
-          <SegItem active={!worn} onClick={() => set({ wornIn: false })}>
-            New
-          </SegItem>
-          <SegItem active={worn} onClick={() => set({ wornIn: true })}>
-            Beat-in
-          </SegItem>
-        </SegGroup>
-        <SegGroup>
-          <SegItem active={!dome} onClick={() => set({ pronouncedDome: false })}>
-            Standard top
-          </SegItem>
-          <SegItem active={dome} onClick={() => set({ pronouncedDome: true })}>
-            More dome
-          </SegItem>
-        </SegGroup>
-        <SegGroup>
-          {(['TPU', 'TPE'] as const).map((type) => (
-            <SegItem
-              key={type}
-              active={plastic === type}
-              onClick={() => set({ plasticType: type })}
-            >
-              {type} plastic
-            </SegItem>
-          ))}
-        </SegGroup>
-        <p className="text-[11px] leading-relaxed text-zinc-300">
-          Setup carries over between discs. Wear, dome and plastic effects are estimates.
-        </p>
-      </Section>
-    </>
+        ))}
+      </div>
+      <dl className="numbers">
+        {fields.map((k) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{chosen[k]}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }

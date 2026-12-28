@@ -41,12 +41,12 @@ export const useAppStore = create<State>((set, get) => ({
   isLanded: false,
   currentAnimPosition: null,
   setCurrentAnimPosition: (currentAnimPosition) => set({ currentAnimPosition }),
-  setCameraMode: (cameraMode) =>
-    set({ cameraMode, storageAvailable: savePreferences({ ...get(), cameraMode }) }),
+  setCameraMode: (cameraMode) => set({ cameraMode }),
   setThrow: (values) => {
     const next = { ...get(), ...values };
     set({
       ...values,
+      cameraMode: values.cameraMode ?? (next.cameraMode === 'goToDisc' ? 'orbit' : next.cameraMode),
       trajectories: [flight(next)],
       isAnimating: false,
       isLanded: false,
@@ -58,6 +58,7 @@ export const useAppStore = create<State>((set, get) => ({
   launch: () =>
     set({
       trajectories: [flight(get())],
+      cameraMode: get().cameraMode === 'goToDisc' ? 'orbit' : get().cameraMode,
       isAnimating: true,
       isLanded: false,
       currentAnimPosition: null,

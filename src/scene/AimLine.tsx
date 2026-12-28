@@ -6,7 +6,7 @@ import { aimAt, HOLE_M, TEE_X, surfaceHeightM } from './course';
 
 /** Both surfaces are invisible click targets in the tee's local frame.
  * The far plane catches clicks near the horizon, including the basket.
- * Orbit drags must never change the release direction. */
+ * Camera drags must never change the release direction. */
 export function AimLine() {
   const aim = useAppStore((s) => s.aimDeg);
   const setThrow = useAppStore((s) => s.setThrow);

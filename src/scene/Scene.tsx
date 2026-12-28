@@ -1,4 +1,4 @@
-import { Boathouse } from './environment/Boathouse';
+import { Cottage } from './environment/Cottage';
 import { Canvas } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
 import { Suspense, useRef } from 'react';
@@ -114,7 +114,7 @@ export function Scene() {
         <SceneLighting />
         <Terrain />
         <Vegetation />
-        <Boathouse />
+        <Cottage />
         <Basket position={[BASKET_X, 0, 0]} />
         <group position={[TEE_X, 0, 0]}>
           <TeePad />

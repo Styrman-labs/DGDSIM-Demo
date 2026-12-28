@@ -1,102 +1,137 @@
+import { useState } from 'react';
 import { showResult, useAppStore } from '@/store/app-store';
-import { basketMiss, HOLE_M, landingSurface } from '@/scene/course';
-import { SegItem } from './Seg';
+import { basketMiss, landingSurface } from '@/scene/course';
+
 const views = [
-  ['orbit', 'Orbit'],
-  ['sideLeft', 'Side L'],
-  ['sideRight', 'Side R'],
-  ['follow', 'Follow'],
-  ['overhead', 'Top'],
+  ['orbit', 'Tee', 'M2 19h20M12 19V9m0 0L3 5v8l9-4Z'],
+  ['follow', 'Follow', 'M3 16Q12 2 21 9m-5-5 5 5-6 3M5 20q4-7 11-5'],
+  [
+    'goToDisc',
+    'Go to disc',
+    'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
+  ],
 ] as const;
+const more = [
+  ['goToThrower', 'Go to thrower'],
+  ['sideLeft', 'Left side'],
+  ['sideRight', 'Right side'],
+  ['overhead', 'Overhead'],
+  ['cottage', 'Cottage'],
+] as const;
+
+function Cameras() {
+  const [open, toggle] = useState(false);
+  const mode = useAppStore((s) => s.cameraMode);
+  const setMode = useAppStore((s) => s.setCameraMode);
+  function choose(key: Parameters<typeof setMode>[0]) {
+    setMode(key);
+    document.querySelector('canvas')?.focus({ preventScroll: true });
+  }
+  const landed = useAppStore((s) => s.isLanded);
+  return (
+    <nav
+      aria-label="Camera views"
+      className="glass cameras"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) toggle(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') toggle(false);
+      }}
+    >
+      {views.map(([key, label, icon]) => (
+        <button
+          key={key}
+          aria-pressed={mode === key}
+          disabled={key === 'goToDisc' && !landed}
+          onClick={() => {
+            choose(key);
+            toggle(false);
+          }}
+        >
+          <svg
+            width="17"
+            height="17"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path d={icon} />
+          </svg>
+          {label}
+        </button>
+      ))}
+      <button aria-expanded={open} aria-label="More views" onClick={() => toggle(!open)}>
+        {more.find(([key]) => key === mode)?.[1] ?? (mode === 'free' ? 'Free' : 'Views')}
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          aria-hidden="true"
+        >
+          <path d={open ? 'M1 4L6 9L11 4' : 'M1 8L6 3L11 8'} />
+        </svg>
+      </button>
+      {open && (
+        <div className="glass views">
+          {more.map(([key, label]) => (
+            <button
+              key={key}
+              aria-pressed={mode === key}
+              onClick={() => {
+                choose(key);
+                toggle(false);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </nav>
+  );
+}
 
 export function ResultsPanel({ show3D }: { show3D: boolean }) {
   const result = useAppStore((s) => s.trajectories[0])!;
-  const mode = useAppStore((s) => s.cameraMode),
-    setMode = useAppStore((s) => s.setCameraMode);
-  const saved = useAppStore((s) => s.storageAvailable);
-  const reset = useAppStore((s) => s.reset);
   const landed = useAppStore((s) => s.isLanded);
   const visible = useAppStore(showResult);
-  const active = useAppStore((s) => s.isAnimating);
-  const drift = result.lateralDriftM;
+  const saved = useAppStore((s) => s.storageAvailable);
   const miss = basketMiss(result.landingPoint);
   return (
-    <div className="panel-glass rounded-xl p-3 w-64 pointer-events-auto space-y-2.5 text-zinc-200">
+    <div className="hud">
+      {visible && (
+        <section className="glass result" role="status">
+          <div>
+            <span>{landed ? 'Carry' : 'Preview · carry'}</span>
+            <strong>{result.totalDistanceM.toFixed(1)} m</strong>
+          </div>
+          <div>
+            <span>
+              {landingSurface(result.landingPoint)} · {result.hangTimeS.toFixed(1)} s
+            </span>
+            <b>{miss.distance.toFixed(1)} m to basket</b>
+            <small>{miss.description}</small>
+          </div>
+        </section>
+      )}
+      {!saved && <p className="hint">Changes stay in this session.</p>}
       {show3D && (
         <>
-          <div className="grid grid-cols-2 gap-1">
-            <SegItem
-              active={landed && mode === 'goToDisc'}
-              disabled={!landed}
-              onClick={() => setMode('goToDisc')}
-            >
-              Go to disc
-            </SegItem>
-            <SegItem active={mode === 'goToThrower'} onClick={() => setMode('goToThrower')}>
-              Go to thrower
-            </SegItem>
-          </div>
-          <div className="grid grid-cols-5 gap-1">
-            {views.map(([key, label]) => (
-              <SegItem
-                key={key}
-                active={mode === key || (key === 'follow' && !landed && mode === 'goToDisc')}
-                onClick={() => setMode(key)}
-              >
-                {label}
-              </SegItem>
-            ))}
-          </div>
+          <p className="hint">
+            WASD move <i>·</i> Space / Shift up &amp; down <i>·</i> Drag to look <i>·</i> Click to
+            aim
+          </p>
+          <Cameras />
         </>
       )}
-      {!visible ? (
-        <div className="text-center rounded-lg border border-white/10 bg-white/5 py-3 text-xs">
-          <div className="text-amber-200 font-semibold mb-1">Basket · {HOLE_M} m</div>
-          {active ? 'Throw in progress…' : 'The dashed line shows your aim.'}
-        </div>
-      ) : (
-        <>
-          <div className="text-center rounded-lg border border-white/10 bg-white/5 py-2">
-            <div className="text-[10px] tracking-widest uppercase">
-              {landed ? 'Carry' : 'Preview · carry'}
-            </div>
-            <strong className="block text-2xl tabular text-emerald-300">
-              {result.totalDistanceM.toFixed(1)} m
-            </strong>
-            <div className="text-[11px] text-zinc-300">
-              {Math.round(result.totalDistanceM * 3.281)} ft ·{' '}
-              {Math.abs(drift) < 0.05
-                ? 'On aim line'
-                : Math.abs(drift).toFixed(1) + ' m ' + (drift > 0 ? 'right' : 'left') + ' of aim'}
-            </div>
-          </div>
-          <div className="text-center text-[11px]">
-            <strong className="block text-white text-sm">
-              {miss.distance.toFixed(1)} m to basket
-            </strong>
-            {landingSurface(result.landingPoint)} · {miss.description}
-          </div>
-          <div className="grid grid-cols-2 gap-1.5 text-center">
-            {[
-              ['Max height', result.maxHeightM.toFixed(1) + ' m'],
-              ['Hang time', result.hangTimeS.toFixed(2) + ' s'],
-            ].map(([label, value]) => (
-              <div key={label} className="border border-white/10 rounded-lg py-2">
-                <div className="text-[9px] tracking-wide uppercase">{label}</div>
-                <strong className="tabular text-sm text-white">{value}</strong>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-      <div className="flex justify-between items-center gap-2 text-[10px]">
-        <span className="text-zinc-300">
-          {saved ? 'Settings saved on this device' : 'Storage unavailable · session only'}
-        </span>
-        <button className="seg-btn" onClick={reset}>
-          Reset
-        </button>
-      </div>
     </div>
   );
 }

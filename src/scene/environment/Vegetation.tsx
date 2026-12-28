@@ -14,7 +14,7 @@ import {
   IcosahedronGeometry,
   CylinderGeometry,
 } from 'three';
-import { terrainHeight } from './terrainShape';
+import { cabin, terrainHeight, trailDistance, yardRadius, LAKE_LEVEL_M } from './terrainShape';
 import { fbm2 } from './noise';
 
 function randomStream(seed: number) {
@@ -92,7 +92,12 @@ function tuft() {
     const a = rand() * circle,
       u = 0.034 * Math.sin(a),
       v = 0.034 * Math.cos(a);
-    g.face([x - u, 0, z - v], [x + u, 0, z + v], [x * 1.52 + 0.22, h, z * 1.46], 0.54 + rand() * 0.7);
+    g.face(
+      [x - u, 0, z - v],
+      [x + u, 0, z + v],
+      [x * 1.52 + 0.22, h, z * 1.46],
+      0.54 + rand() * 0.7,
+    );
   }
   return g.finish();
 }
@@ -137,16 +142,20 @@ function plant() {
   const rand = randomStream(7331);
   const pick = (palette: string[]) => new Color(palette[Math.floor(rand() * palette.length)]!);
   const trunks = batch(new CylinderGeometry(0.56, 1, 1, 6), 1800);
-  const firs = [batch(spruce(12), 500), batch(spruce(23), 500), batch(spruce(41, true), 1400, false)];
-  const leaves = batch(new DodecahedronGeometry(1), 2150);
-  const stones = batch(new IcosahedronGeometry(1), 900);
-  const grasses = batch(tuft(), 17500, false);
-  const blooms = batch(new IcosahedronGeometry(1), 2900, false);
+  const firs = [
+    batch(spruce(12), 500),
+    batch(spruce(23), 500),
+    batch(spruce(41, true), 1400, false),
+  ];
+  const leaves = batch(new DodecahedronGeometry(1), 3700);
+  const stones = batch(new IcosahedronGeometry(1), 1350);
+  const grasses = batch(tuft(), 21000, false);
+  const blooms = batch(new IcosahedronGeometry(1), 4200, false);
   const pines = ['#244e43', '#285843', '#376756', '#254e41', '#386345', '#203f39'];
-  const birch = ['#ed992b', '#bcb541', '#eda831', '#dc641d', '#c16a22', '#c7b037'];
+  const birch = ['#ebae40', '#b1b84e', '#e19c27', '#df702a', '#c68b28', '#b8ab32'];
   function tree(x: number, z: number, h: number, deciduous = false) {
     const y = terrainHeight(x, z) - 0.13;
-    if (y < -0.22) return;
+    if (y < -0.22 || trailDistance(x, z) < 1.6 || yardRadius(x, z) < 6.2) return;
     const width = h * (0.75 + 0.46 * rand());
     const far = Math.abs(z) > 34 || Math.abs(x) > 90;
     trunks.add(
@@ -175,6 +184,25 @@ function plant() {
       return;
     }
     const tone = pick(birch);
+    // Secondary sprays break up the outside edge of each birch crown.
+    if (!far)
+      for (let j = 0; j < 21; j++) {
+        const a = circle * rand();
+        const f = rand();
+        const r = h * (0.14 + 0.12 * rand()) * Math.sqrt(1 - f);
+        const size = h * (0.044 + 0.043 * rand());
+        leaves.add(
+          x + Math.cos(a) * r,
+          y + h * (0.45 + f * 0.49),
+          z + Math.sin(a) * r,
+          size,
+          size * 1.1,
+          size,
+          tone.clone().multiplyScalar(0.61 + f * 0.56 + rand() * 0.28),
+          a,
+          rand(),
+        );
+      }
     for (let k = 0; k < 14; k++) {
       const a = k * 2.4,
         r = h * 0.157 * Math.sqrt(1 - k / 14);
@@ -196,17 +224,18 @@ function plant() {
     const x = (rand() - 0.5) * 277,
       z = (rand() - 0.5) * 263;
     const distance = Math.hypot(x, z);
-    if (distance > 142 || (Math.abs(x) < 105 && Math.abs(z) < 18 + 5 * Math.sin(0.08 * x))) continue;
+    if (distance > 142 || (Math.abs(x) < 105 && Math.abs(z) < 18 + 5 * Math.sin(0.08 * x)))
+      continue;
     if (z < 0 && z > -86 && x > -90 && x < 82) continue;
     tree(x, z, 4.2 + rand() * 12, Math.abs(z) < 46 && rand() < 0.16);
   }
   // Frame the tee but leave an uninterrupted view over the inlet.
   for (const [x, z, h, b] of [
-    [-71, -6.9, 8, 0],
-    [-68, -8.7, 4.7, 1],
-    [-65, -9, 8, 0],
-    [-59, -13, 6, 0],
-    [-57, -14, 4, 1],
+    [-73, -7.5, 9.5, 0],
+    [-70, -9.5, 6, 1],
+    [-65, -13.1, 10, 0],
+    [-61, -15.1, 6, 0],
+    [-56, -15.8, 4.5, 1],
     [-49, 13, 9, 1],
     [-58, 12, 11, 0],
     [-45, 11, 12, 0],
@@ -217,6 +246,20 @@ function plant() {
     [-63, 8, 12, 0],
     [-70, 8, 13, 0],
     [-73, 7, 5, 0],
+    [-34, -30.7, 9, 0],
+    [-38, -30.4, 7.3, 1],
+    [-32, -29.4, 12, 0],
+    [-29.5, -26.3, 8.4, 0],
+    [-29, -22, 5.7, 1],
+    [-30.4, -19, 7.6, 0],
+    [-34, -17.2, 5.5, 0],
+    [-39, -17.3, 6.3, 1],
+    [-44.2, -26, 9.1, 0],
+    [-43, -28, 7.2, 0],
+    [-43, -27.1, 4, 0],
+    [-79, 8.1, 8.6, 1],
+    [-85, 4.2, 12.1, 0],
+    [-89, -6, 9, 1],
     [63, -15, 6, 1],
     [82, -12, 10, 0],
     [84, -10, 5.5, 1],
@@ -227,15 +270,25 @@ function plant() {
     const x = -82 + rand() * 169,
       z = (rand() > 0.5 ? 1 : -1) * (10 + rand() * 7.2);
     if (z < 0 && x < 43) continue;
+    if (yardRadius(x, z) < 6.8 || trailDistance(x, z) < 1.5) continue;
     const s = 0.2 + 1.4 * rand();
-    leaves.add(x, 0, z, s, s * 0.62, s, pick(['#535327', '#42532a', '#79632d', '#905023']), rand());
+    leaves.add(
+      x,
+      terrainHeight(x, z),
+      z,
+      s,
+      s * 0.62,
+      s,
+      pick(['#535327', '#42532a', '#79632d', '#905023']),
+      rand(),
+    );
   }
   for (let i = 0; i < 720; i++) {
     const near = i < 130;
     const x = near ? -82 + rand() * 15 : -98 + rand() * 201;
     const z = (rand() > 0.5 ? 1 : -1) * (near ? 2.45 + rand() * 6 : 12 + rand() * 20);
     const y = terrainHeight(x, z);
-    if (y < -0.55) continue;
+    if (y < -0.55 || yardRadius(x, z) < 6 || trailDistance(x, z) < 1.4) continue;
     const r = (near ? 0.05 + rand() ** 3 * 0.62 : 0.15 + rand() ** 2 * 1.85) * (z < 0 ? 0.65 : 1);
     stones.add(
       x,
@@ -255,12 +308,15 @@ function plant() {
     const x = near ? -82 + rand() * 21 : -94 + rand() * 186;
     const z = (rand() - 0.5) * (near ? 20 : 38);
     const y = terrainHeight(x, z);
-    if (y < -0.28 || (Math.abs(x + 75) < 2.7 && Math.abs(z) < 1.17)) continue;
+    if (y < -0.28 || trailDistance(x, z) < 0.89 || (Math.abs(x + 75) < 2.7 && Math.abs(z) < 1.17))
+      continue;
     const tall = Math.abs(z) > (near ? 1.38 + Math.max(0, x + 74) * 0.52 : 7) + rand();
     const patch = fbm2(x * 0.71, z * 0.83, 12, 2);
     const h = tall ? 0.07 + rand() * 0.51 * patch : 0.028 + rand() * 0.049;
     const tint = pick(
-      tall ? ['#85832c', '#ccb352', '#7a8835', '#97a545', '#b3913c'] : ['#688439', '#90a94b', '#a1b951'],
+      tall
+        ? ['#85832c', '#ccb352', '#7a8835', '#97a545', '#b3913c']
+        : ['#688439', '#90a94b', '#a1b951'],
     );
     grasses.add(x, y - 0.018, z, h * 0.97, h, h, tint, rand() * circle);
     if (tall && patch > 0.54 && rand() < 0.32) {
@@ -286,11 +342,75 @@ function plant() {
     for (let j = 0; j < 20; j++) {
       const u = x + (rand() - 0.5) * 1.05,
         v = z + (rand() - 0.5) * 0.51;
+      if (trailDistance(u, v) < 0.84) continue;
       const h = 0.09 + rand() * 0.21;
       grasses.add(u, 0, v, 0.2, h, 0.17, pick(['#849827', '#869624', '#6f8929']), rand() * circle);
       if (j % 2 === 0)
-        blooms.add(u, h * 0.81, v, 0.021, petal.b > petal.r ? 0.074 : 0.018, 0.021, petal, rand(), 0.22);
+        blooms.add(
+          u,
+          h * 0.81,
+          v,
+          0.021,
+          petal.b > petal.r ? 0.074 : 0.018,
+          0.021,
+          petal,
+          rand(),
+          0.22,
+        );
     }
+  }
+  // Reeds follow the actual waterline. Boulders sit partly below the
+  // surface, with finer leaves and buttercups along the cottage footpath.
+  for (let i = 0; i < 4700; i++) {
+    const x = -79 + rand() * 120,
+      z = -16 - rand() * 21;
+    const y = terrainHeight(x, z);
+    if (y < LAKE_LEVEL_M - 0.18 || y > 0.08 || trailDistance(x, z) < 1.3) continue;
+    if (rand() < 0.18) {
+      const r = 0.15 + rand() ** 2 * 0.54;
+      stones.add(
+        x,
+        y,
+        z,
+        r,
+        0.61 * r,
+        0.77 * r,
+        pick(['#867661', '#807469', '#525553']),
+        6 * rand(),
+        0.22,
+      );
+    } else {
+      const h = 0.3 + rand() * 0.72;
+      grasses.add(
+        x,
+        y - 0.025,
+        z,
+        h * 0.39,
+        h,
+        h * 0.49,
+        pick(['#c7ab57', '#687235', '#879339']),
+        6 * rand(),
+      );
+    }
+  }
+  for (let i = 0; i < 2400; i++) {
+    const x = cabin.x + (rand() - 0.5) * 17,
+      z = cabin.z + (rand() - 0.5) * 17;
+    const y = terrainHeight(x, z);
+    if (y < 0 || yardRadius(x, z) < 4.4 || trailDistance(x, z) < 0.92) continue;
+    const h = 0.12 + rand() * 0.26;
+    grasses.add(x, y - 0.025, z, h, h, h, pick(['#7b9633', '#89a54c', '#829841']), rand() * circle);
+    if (rand() < 0.21)
+      blooms.add(
+        x + h * 0.1,
+        y + h * 0.75,
+        z,
+        0.025,
+        0.031,
+        0.026,
+        pick(['#ffcc39', '#fff9de']),
+        rand(),
+      );
   }
   return [trunks, ...firs, leaves, stones, grasses, blooms].map((b) => b.mesh);
 }

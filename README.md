@@ -2,9 +2,16 @@
 
 Throw a disc on Fjällvik, a fictional 150 m practice hole. [Open the simulator](https://sim.discgolf.social).
 
-Pick a disc, then tap the fairway or overhead plot to aim. The dashed line marks the initial direction. Use the aim slider for 0.1° adjustments or center on the basket. Set launch angle separately. Press **Simulate flight** to throw. The trail appears as the disc flies. Switch on **Preview** for immediate feedback while editing settings. After landing, check the carry, distance to the basket and miss direction. **Follow** rides along and **Go to disc** looks toward the basket from the landing spot.
+Choose a putter, midrange, fairway driver or distance driver. Set drive speed, hyzer or anhyzer, and headwind or tailwind. The right-handed backhand scales the release speed and footwork for each profile. The demo fixes disc weight at 175 g and launch elevation at 8°.
 
-**Typical shot** treats speed as your distance drive and scales down the release for shorter shots. **Fixed speed** holds the same release across discs. Use **Advanced throw** to set measured rpm. Disc setup, wind and air density are adjustable.
+Click the fairway or overhead plot to aim. The dashed line marks the initial heading. Adjust the aim slider for fine control or click its readout to center on the basket. Use **Preview flight** to compare changes, then **Simulate flight** for an animated throw. Carry and distance to the basket refer to first contact.
+
+## Exploring Fjällvik
+
+- Move the camera with **WASD** and rise or descend with **Space / Shift** or **E / Q**. The player stays on the tee.
+- Drag to look. Press **F** for hands-free mouse look where supported and **Escape** to release. Scroll or pinch to travel in the viewing direction.
+- **Tee** returns home. **Follow** tracks a throw. **Go to disc** looks from the landing spot towards the basket. **Views** includes the thrower, both sides, the overhead view and the cottage.
+- Any movement takes over immediately from every preset, including Follow. Camera height stays above land and water within the course perimeter.
 
 See [Flight model and field checks](docs/flight-model.md) for the assumptions, equations, tracked throws, limitations and a data collection guide.
 
@@ -13,6 +20,10 @@ See [Flight model and field checks](docs/flight-model.md) for the assumptions, e
 The demo models one flight at a time up to first ground or water contact on Fjällvik. Ratings are representative profiles. Distances are estimates. Trees, structures and the basket are visual references. Skips and rolls are excluded. The player animation illustrates the release and does not model individual biomechanics.
 
 Settings stay in this browser under `dgdsim-demo:preferences:1`. Reset restores the defaults. The simulator still works when storage is disabled. It has no login, account backend, advertising, checkout or tracking scripts.
+
+## Reusing the course
+
+Keep the demo limits in the panels and `demoPreferences`. The scene consumes the flight result and heading without depending on a particular catalog. The terrain, path and cabin site share `src/scene/environment/terrainShape.ts`. Preserve the same heightfield for rendering and first contact. The standalone movement math in `src/scene/cameraMotion.ts` uses Three.js world coordinates. The controller adapts it to the app store. When transferring a scene change, include the course and navigation tests, then check the tee, cottage, overhead and landing views at desktop and phone sizes.
 
 ## Local development
 
@@ -33,7 +44,7 @@ bun run build
 
 Run `bun scripts/benchmark.ts` to compare classes and measured throws on a flat field. After building, `bun run test:browser` checks the mobile plot and desktop WebGL controls with installed Google Chrome and Node.js 20 or newer. It serves the local build inside the test without starting a server.
 
-The Vite build needs no environment variables. Only the contents of `dist` belong on the website.
+Set `COURSE_PREVIEWS` to an output directory for browser screenshots. The Vite build needs no environment variables. Only the contents of `dist` belong on the website.
 
 ## Deployment
 

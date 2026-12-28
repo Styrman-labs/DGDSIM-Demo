@@ -25,7 +25,8 @@ function ridge(layer: number) {
     const summit = fbm2(x * 6, z * 6, seed + 14, 6);
     const mass = Math.abs(Math.sin(a * 4 + 0.3 + layer * 2)) * 0.045;
     const elevation =
-      (0.01 + summit * 0.27 + mass + Math.abs(Math.sin(a * 12)) * 0.026) * [0.88, 0.5, 0.21][layer]!;
+      (0.01 + summit * 0.27 + mass + Math.abs(Math.sin(a * 12)) * 0.026) *
+      [0.88, 0.5, 0.21][layer]!;
     const towardSun = Math.pow(Math.max(0, x * SUN.x + z * SUN.z), 5);
     for (let j = 0; j <= rows; j++) {
       const v = j / rows;
@@ -43,7 +44,8 @@ function ridge(layer: number) {
       rock.lerp(haze, 0.08 + towardSun * 0.14 + 0.55 * (1 - v) ** 4);
       colors.push(rock.r, rock.g, rock.b);
       const k = i * (rows + 1) + j;
-      if (i < count && j < rows) indices.push(k, k + 1, k + rows + 1, k + 1, k + rows + 2, k + rows + 1);
+      if (i < count && j < rows)
+        indices.push(k, k + 1, k + rows + 1, k + 1, k + rows + 2, k + rows + 1);
     }
   }
   const geo = new BufferGeometry();
@@ -77,13 +79,22 @@ const lakeFrag = /* glsl */ `
   void main(){
     vec3 d=normalize(wp-cameraPosition);
     float shore=fbm(wp.xz*.08);
-    float waves=noise2(wp.xz*vec2(2.8,.46))-.5;
+    vec2 ripples=vec2(wp.x-0.28*wp.z,wp.z);
+    float broad=noise2(ripples*vec2(.52,3.8));
+    float waves=noise2(ripples*vec2(1.7,14.)+broad*2.)-.5;
+    float dist=length(wp-cameraPosition);
+    float clarity=1.-smoothstep(24.,138.,dist);
+    float ripple=(waves*.12+broad*.044-.022)*clarity;
     float glint=pow(max(0.,dot(normalize(d.xz),normalize(sun.xz))),18.);
-    float f=clamp(-d.y*3.+waves*.18,0.,1.);
-    vec3 lake=mix(vec3(.28,.54,.67),vec3(.06,.32,.38),f);
-    lake+=vec3(.14,.14,.12)*(shore-.45+waves);
+    float f=clamp(-d.y*2.7+ripple,0.,1.);
+    vec3 lake=mix(vec3(.39,.60,.69),vec3(.044,.27,.31),f);
+    float treeLine=fbm(normalize(d.xz)*19.)*.094+.055;
+    float reflection=1.-smoothstep(treeLine-.04,treeLine+.03,-d.y+ripple);
+    lake=mix(lake,vec3(.225,.335,.329)+.16*shore,reflection*.64);
+    lake+=vec3(.14,.14,.12)*(shore-.45+waves*clarity);
     lake+=vec3(.35,.15,.06)*glint*(1.-f);
-    lake+=smoothstep(.32,.46,waves)*(.22+.7*glint)*vec3(1.,.83,.57);
+    lake+=smoothstep(.30,.48,waves)*(.15+.95*glint)*vec3(1.,.83,.57)*clarity;
+    lake=mix(lake,vec3(.79,.76,.69),smoothstep(54.,236.,dist)*.61);
     gl_FragColor=vec4(lake,1.);
   }`;
 

@@ -1,20 +1,22 @@
 import { useAppStore } from '@/store/app-store';
 
-export function SimControls({ onSimulate }: { onSimulate?: () => void }) {
-  const isAnimating = useAppStore((s) => s.isAnimating);
+export function SimControls({ onSimulate }: { onSimulate: () => void }) {
+  const active = useAppStore((s) => s.isAnimating);
   const { launch, stopAnimation } = useAppStore.getState();
   return (
-    <div className="px-3 py-2.5">
-      <button
-        onClick={() => {
-          if (isAnimating) stopAnimation();
-          else launch();
-          onSimulate?.();
-        }}
-        className="w-full rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100 px-4 py-2.5 text-sm font-semibold text-white transition-all shadow-lg shadow-emerald-950/40"
-      >
-        {isAnimating ? 'Skip to landing' : 'Simulate flight'}
-      </button>
-    </div>
+    <button
+      className="throw-button"
+      onClick={() => {
+        if (active) stopAnimation();
+        else launch();
+        onSimulate();
+      }}
+    >
+      <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+        <path d="M4 3L16 10L4 17Z" />
+        {active && <path d="M16 3H18V17H16Z" />}
+      </svg>
+      {active ? 'Skip to landing' : 'Simulate flight'}
+    </button>
   );
 }

@@ -1,9 +1,5 @@
-import { useMemo } from 'react';
-import { Tooltip } from './Tooltip';
-
 export function Slider({
   label,
-  tooltip,
   min,
   max,
   step,
@@ -12,44 +8,39 @@ export function Slider({
   onChange,
 }: {
   label: string;
-  tooltip?: string;
   min: number;
   max: number;
   step: number;
   value: number;
-  /** Formatted value shown on the right, e.g. "24 m/s · 54 mph". */
-  display?: string;
+  display: string;
   onChange: (v: number) => void;
 }) {
-  // Filled track painted as a gradient so no extra DOM is needed.
-  const fill = useMemo(() => {
-    const pct = ((value - min) / (max - min)) * 100;
-    return `linear-gradient(to right, #34d399 ${pct}%, rgba(255,255,255,0.12) ${pct}%)`;
-  }, [value, min, max]);
-
+  const pct = (100 * (value - min)) / (max - min);
+  const origin = min < 0 ? 50 : 0;
   return (
-    <div>
-      <div className="flex items-baseline justify-between gap-2 mb-1.5">
-        <label className="text-[11px] font-medium text-zinc-400 flex items-center gap-1">
-          <span>{label}</span>
-          {tooltip && <Tooltip text={tooltip} />}
-        </label>
-        {display && (
-          <span className="text-[11px] font-semibold text-emerald-300 tabular whitespace-nowrap">
-            {display}
-          </span>
-        )}
-      </div>
+    <label className="adjustment">
+      <span className="readout">
+        <span>{label}</span>
+        <strong>{display}</strong>
+      </span>
       <input
         type="range"
         min={min}
         max={max}
         step={step}
         value={value}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
-        style={{ background: fill }}
         aria-label={label}
+        aria-valuetext={display}
+        onChange={(e) => onChange(e.target.valueAsNumber)}
+        style={{
+          backgroundImage:
+            'linear-gradient(90deg, #ffffff35 ' +
+            Math.min(origin, pct) +
+            '%, #ffbf5b 0 ' +
+            Math.max(origin, pct) +
+            '%, #ffffff35 0)',
+        }}
       />
-    </div>
+    </label>
   );
 }

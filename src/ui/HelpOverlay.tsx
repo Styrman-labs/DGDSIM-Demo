@@ -12,45 +12,41 @@ export function HelpOverlay({ show3D, onClose }: { show3D: boolean; onClose: () 
       ref={ref}
       aria-labelledby="help-title"
       onCancel={onClose}
-      className="m-auto w-[min(90vw,27rem)] backdrop:bg-black/50 rounded-xl text-sm text-zinc-200 bg-zinc-900 p-6 space-y-4 overflow-y-auto"
+      className="glass guide m-auto w-[min(90vw,28rem)] backdrop:bg-black/50 p-6 space-y-4 overflow-auto"
     >
-      <h2 id="help-title" className="text-lg font-semibold">
-        Throw a disc at Fjällvik
-      </h2>
+      <h2 id="help-title">Throw at Fjällvik</h2>
       <p>
-        Pick a disc profile or use <strong>Edit ratings</strong> to enter the four numbers on your
-        disc. Tap the {show3D ? 'fairway' : 'overhead plot'} to set your initial direction. Use the
-        aim slider’s arrow keys for 0.1° adjustments or center on the basket. The dashed line shows
-        your heading. Wind and spin can carry the disc off that line. Turn on{' '}
-        <strong>Preview</strong> to see the prediction as you adjust settings.
+        Pick one of four disc profiles. Drive speed sets the pace for a distance driver. The same
+        thrower uses a shorter motion and less speed for slower discs. A positive release angle adds
+        hyzer. Slide wind left for a tailwind or right for a headwind along the fairway.
       </p>
       <p>
-        RH and LH select your throwing hand. BH means backhand and FH means forehand.
-        <strong> Typical shot</strong> sets a shorter motion and lower release speed for slower
-        discs. Choose <strong>Fixed speed</strong> to compare discs at the same release. You can
-        also set rpm under Advanced throw.
+        Tap the {show3D ? 'fairway' : 'overhead plot'} to aim. The dashed line marks your initial
+        heading. Press the aim readout to center on the basket. Use Preview flight to compare
+        changes before throwing.
       </p>
+      {show3D && (
+        <p>
+          <strong>Move the camera</strong> with WASD. Space or E rises, Shift or Q descends. Drag to
+          look around. Press F for mouse look and Escape to release the cursor. Scroll or pinch to
+          fly towards or away from the view. Choose Follow to travel with the throw or Go to disc
+          after landing. Moving takes over from any view. Tee returns you to the start.
+        </p>
+      )}
       <p>
-        Press <strong>Simulate flight</strong> to throw.{' '}
-        {show3D ? (
-          <>
-            Drag to orbit and scroll or pinch to zoom. Choose <strong>Follow</strong> under Results
-            to ride along. After landing, choose <strong>Go to disc</strong> to look back toward the
-            basket.
-          </>
-        ) : (
-          <>
-            The upper plot shows the flight relative to the basket. The lower plot shows height
-            above the ground.
-          </>
-        )}
+        Flight ends at ground or water contact. Trees, buildings and the basket are scenery. These
+        are estimates for a new 175 g disc, thrown right-handed backhand. Your settings stay in this
+        browser.
       </p>
-      <p>
-        Flight ends at first ground or water contact. Trees, buildings and the basket are scenery.
-        Flight ratings and shot speeds are estimates. Your settings stay in this browser. Use Reset
-        to restore defaults.
-      </p>
-      <button className="seg-btn w-full" onClick={onClose}>
+      <a
+        href="https://github.com/Styrman-labs/DGDSIM-Demo/blob/main/docs/flight-model.md"
+        className="block text-amber-200 underline"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Flight model and sources ↗
+      </a>
+      <button className="throw-button" onClick={onClose}>
         Close
       </button>
     </dialog>
