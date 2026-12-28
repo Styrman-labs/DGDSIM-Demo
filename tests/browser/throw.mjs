@@ -10,7 +10,7 @@ async function play(webgl) {
   });
   try {
     const page = await browser.newPage({
-      viewport: webgl ? { width: 1100, height: 720 } : { width: 390, height: 844 },
+      viewport: webgl ? { width: 1280, height: 800 } : { width: 390, height: 844 },
       hasTouch: !webgl,
     });
     const errors = [];
@@ -19,7 +19,10 @@ async function play(webgl) {
       errors.push(e.message);
     });
     page.on('console', (m) => {
-      if (m.type() === 'error') console.error(m.text().slice(0, 400));
+      if (m.type() === 'error') {
+        console.error(m.text().slice(0, 400));
+        if (/WebGLProgram|shader error|THREE\.WebGLRenderer/i.test(m.text())) errors.push(m.text());
+      }
     });
     // No network access or running server needed. Only serve our static build.
     await page.route('**/*', (route) => {
@@ -31,58 +34,133 @@ async function play(webgl) {
     await page.goto('https://demo.invalid/');
     const button = (name) => page.getByRole('button', { name, exact: true });
     const aim = page.getByRole('slider', { name: 'Aim angle' });
-    const carry = page.getByText(/m carry/);
-    await aim.waitFor();
-    assert.equal(await carry.count(), 0);
+    const result = page.getByRole('status');
+    // On software WebGL an entire throw can finish between two Playwright
+    // calls. Inspect the active control and result in the same browser frame.
+    async function launch(skip = false) {
+      const [playback] = await Promise.all([
+        page.waitForFunction((skip) => {
+          const button = document.querySelector('.throw-button');
+          if (button?.textContent.trim() !== 'Skip to landing') return false;
+          if (document.querySelector('[role="status"]')) return 'premature result';
+          if (skip) button.click();
+          return 'playing';
+        }, skip),
+        button('Simulate flight').click(),
+      ]);
+      assert.equal(await playback.jsonValue(), 'playing');
+    }
+    const capture = async (label) => {
+      if (process.env.COURSE_PREVIEWS)
+        await page.screenshot({
+          path: resolve(process.env.COURSE_PREVIEWS, label + '.jpg'),
+          quality: 90,
+        });
+    };
+    const open = async () => {
+      if (!webgl) await button('Controls').click();
+    };
+    const view = async (label) => {
+      await button('More views').click();
+      await button(label).click();
+    };
+    assert.equal(await result.count(), 0);
     if (webgl) {
-      // The aiming reticle mounts only after the scene has loaded.
-      await page.getByTestId('aim-reticle').waitFor();
-      await page.locator('canvas').click({ position: { x: 595, y: 370 } });
+      const reticle = page.getByTestId('aim-reticle');
+      await reticle.waitFor();
+      await capture('tee');
+      const markerX = async () => (await reticle.boundingBox())?.x;
+      const before = await markerX();
+      await page.mouse.move(465, 340);
+      await page.mouse.down();
+      await page.mouse.move(525, 350, { steps: 4 });
+      await page.mouse.up();
+      await page.getByText('Free', { exact: true }).waitFor();
+      assert.equal(await aim.inputValue(), '0', 'a drag must not change the throw');
+      await page.waitForFunction(
+        (x) =>
+          Math.abs(
+            document.querySelector('[data-testid="aim-reticle"]').getBoundingClientRect().x - x,
+          ) > 6,
+        before,
+      );
+      await button('Tee').click();
+      await page.locator('canvas').click({ position: { x: 745, y: 430 } });
       assert.ok(Number(await aim.inputValue()) > 0);
-      console.log('Selected WebGL heading', await aim.inputValue());
       await button('Putter').click();
+      await page.getByRole('button', { name: 'Help' }).click();
+      await page.keyboard.press('w');
+      await button('Close').click();
+      assert.equal(await button('Tee').getAttribute('aria-pressed'), 'true');
+      await view('Cottage');
+      await capture('cottage');
+      await page.keyboard.press('w');
+      await page.getByText('Free', { exact: true }).waitFor();
+      await view('Overhead');
+      await page.mouse.wheel(0, -110);
+      await page.getByText('Free', { exact: true }).waitFor();
+      await button('Tee').click();
+      await page.keyboard.down('Space');
+      await page.getByText('Free', { exact: true }).waitFor();
+      await page.keyboard.up('Space');
+      await button('Tee').click();
     } else {
       const target = page.locator('rect[cursor="crosshair"]');
       const box = await target.boundingBox();
       assert.ok(box);
       await target.tap({ position: { x: box.width * 0.6, y: box.height * 0.25 } });
+      await open();
       assert.ok(Number(await aim.inputValue()) < 0);
+      await capture('mobile-controls');
     }
+    assert.equal(await page.locator('.profile-grid button').count(), 4);
     await button('Center on basket').click();
     await aim.press('ArrowRight');
     assert.equal(await aim.inputValue(), '0.1');
-    await button('Simulate flight').click();
-    await button('Skip to landing').waitFor();
-    assert.equal(await carry.count(), 0);
-    // Allow slower software rendering on a hosted runner.
-    try {
-      await carry.waitFor({ timeout: 60000 });
-    } catch (e) {
-      console.error('Playback stalled', await page.locator('body').innerText());
-      throw e;
-    }
-    console.log(webgl ? 'WebGL' : 'Mobile plot', await page.getByRole('status').innerText());
+    if (webgl) await button('Follow').click();
+    await launch();
+    await result.waitFor({ timeout: 60000 });
+    console.log(webgl ? 'WebGL' : 'Mobile plot', await result.innerText());
     if (webgl) {
       await button('Go to disc').click();
       await page.getByTestId('landing-marker').waitFor();
+      await capture('landing');
+      const marker = page.getByTestId('landing-marker');
+      const landingX = (await marker.boundingBox()).x;
+      await page.keyboard.down('KeyD');
+      await page.getByText('Free', { exact: true }).waitFor();
+      await page.waitForFunction(
+        (x) =>
+          Math.abs(
+            document.querySelector('[data-testid="landing-marker"]').getBoundingClientRect().x - x,
+          ) > 5,
+        landingX,
+      );
+      await page.keyboard.up('KeyD');
+      await button('Tee').click();
     } else {
       assert.equal(
         await page.locator('polyline[stroke-linejoin], g[stroke-linejoin] polyline').count(),
         2,
       );
+      await capture('mobile-plot');
     }
-    const original = await carry.innerText();
-    await button('Simulate flight').click();
-    await button('Skip to landing').click();
-    await carry.waitFor();
-    assert.equal(await carry.innerText(), original);
+    const original = await result.innerText();
+    await launch(true);
+    await result.waitFor();
+    assert.equal(await result.innerText(), original);
+    await open();
     await button('Aim left').click();
-    assert.equal(await carry.count(), 0);
+    assert.equal(await result.count(), 0);
     if (webgl) {
-      await button('Preview off').click();
+      await button('Preview flight').click();
       await page.getByText('Preview · carry').waitFor();
-      await button('Preview on').click();
+      await button('Preview flight').click();
       await page.getByTestId('landing-marker').waitFor({ state: 'detached' });
+      await button('Reset').click();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await button('Controls').waitFor();
+      await capture('mobile-tee');
     }
     assert.deepEqual(errors, []);
   } finally {

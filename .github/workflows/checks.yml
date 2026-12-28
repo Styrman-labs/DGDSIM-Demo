@@ -23,4 +23,14 @@ jobs:
       - run: bun run test
       - run: bun run build
       - run: bun run test:browser
-        timeout-minutes: 4
+        timeout-minutes: 6
+        env:
+          COURSE_PREVIEWS: ${{ runner.temp }}/fjallvik
+      - name: Save course previews
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fjallvik
+          path: ${{ runner.temp }}/fjallvik
+          retention-days: 7
+          if-no-files-found: ignore

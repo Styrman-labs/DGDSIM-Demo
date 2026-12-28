@@ -12,18 +12,20 @@ The launch vector ignored heading. Projecting wind into the throw frame and imme
 
 ## Same throw versus same player
 
-These are simulated metres on a level field with 175 g discs, 1.1 m release height, RHBH, 8° launch, 5° hyzer, 0° nose, no wind, 100 m elevation, 20 °C and 50% humidity.
+These are simulated metres on a level field with 175 g discs, RHBH, 8° launch, 5° hyzer, 0° nose, no wind, 100 m elevation, 20 °C and 50% humidity.
 
 | Shot | Putter | Midrange | Fairway | Distance |
 | --- | ---: | ---: | ---: | ---: |
 | Previous demo, 24 m/s | 60.2 | 68.6 | 78.9 | 85.8 |
-| Fixed speed, 24 m/s | 81.3 | 89.6 | 100.3 | 105.6 |
-| Typical shot, 24 m/s drive | 49.8 | 72.4 | 88.9 | 105.6 |
+| Fixed speed, 24 m/s | 81.6 | 89.8 | 100.5 | 105.8 |
+| Typical shot, 24 m/s drive | 50.3 | 72.8 | 89.1 | 105.8 |
 | Typical release speed in m/s | 18.24 | 21.12 | 22.56 | 24.00 |
+
+**Release height** comes from the same 1.77 m rig used in the animation. Measured from the fairway, the modeled disc center starts at 1.26 m for a standstill, 1.24 m for a step and 1.21 m for a drive or fixed-speed benchmark. These are pose assumptions, including the 0.12 m tee pad once. The historical comparison row used 1.10 m.
 
 **Typical shot** applies editable-rating interpolation to a player's drive speed before release. At speeds 3, 5, 8 and 12 the factors are 0.76, 0.88, 0.94 and 1.00. These are design choices for a controlled approach, a one-step throw and drives. [UDisc's putter interviews](https://udisc.com/blog/post/discs-explained-how-when-to-throw-putters) support a compact standstill and fan grip for many approaches. They do not measure those factors. The grip cues describe the shot. The avatar changes stance and reach. Individual fingers and biomechanics do not drive the solver.
 
-**Fixed speed** keeps the release identical across classes and permits a full putter drive. Launch, nose and hyzer are always the player's inputs. Prior saved absolute speeds open in this mode. The solver never adds a class bonus to distance or rescales a completed path. A slow throw can land short with a fast driver. A hard flat throw can turn over, especially with a headwind. Increasing hyzer or spin may recover distance.
+**Fixed speed** keeps the release identical across classes and permits a full putter drive. Launch, nose and hyzer are always the player's inputs. This mode is available in the benchmark script. The solver never adds a class bonus to distance or rescales a completed path. A slow throw can land short with a fast driver. A hard flat throw can turn over, especially with a headwind. Increasing hyzer or spin may recover distance.
 
 ## Equations and assumptions
 

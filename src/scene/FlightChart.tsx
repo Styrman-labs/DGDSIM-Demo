@@ -78,7 +78,7 @@ export function FlightChart() {
   const slope = Math.tan((aim * Math.PI) / 180);
   const end = Math.min(HOLE_M, plot.lateral / Math.abs(slope));
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-[#102322] px-4 pt-36 pb-20 min-[900px]:pl-[278px] min-[900px]:pr-[318px] min-[900px]:pb-4">
+    <div className="plot absolute inset-0 flex items-center justify-center px-4 py-24">
       <div className="w-full max-w-[970px]">
         <svg
           viewBox="0 0 680 500"

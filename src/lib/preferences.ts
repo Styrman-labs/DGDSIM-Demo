@@ -22,13 +22,20 @@ export const limits = {
   hyzerAngleDeg: [-30, 30],
   launchAngleDeg: [-5, 25],
   noseAngleDeg: [-5, 15],
-  releaseHeightM: [0.3, 1.8],
   wobble: [0, 1],
   windSpeedMps: [0, 15],
   windHeadingDeg: [0, 350],
 } as const;
 export type Camera =
-  'orbit' | 'follow' | 'sideLeft' | 'sideRight' | 'overhead' | 'goToDisc' | 'goToThrower';
+  | 'free'
+  | 'cottage'
+  | 'orbit'
+  | 'follow'
+  | 'sideLeft'
+  | 'sideRight'
+  | 'overhead'
+  | 'goToDisc'
+  | 'goToThrower';
 export type Preferences = Record<keyof typeof limits, number> & {
   throwType: ThrowType;
   releaseMode: 'typical' | 'fixed';
@@ -58,7 +65,6 @@ export const defaults: Preferences = {
   hyzerAngleDeg: 5,
   launchAngleDeg: 8,
   noseAngleDeg: 0,
-  releaseHeightM: 1.1,
   wobble: 0,
   windSpeedMps: 0,
   windHeadingDeg: 0,
@@ -101,9 +107,26 @@ export function readPreferences(raw: string | null): Preferences {
   }
   return next;
 }
+// Only restore controls that visitors can see in the portfolio build. Keep the
+// full preferences parser and solver independent from the product surface.
+export function demoPreferences(p: Preferences): Preferences {
+  const match = discs.find(
+    (d) => d.speed === p.speed && d.glide === p.glide && d.turn === p.turn && d.fade === p.fade,
+  );
+  return {
+    ...defaults,
+    ...(match && { speed: match.speed, glide: match.glide, turn: match.turn, fade: match.fade }),
+    aimDeg: p.aimDeg,
+    velocityMps: p.velocityMps,
+    hyzerAngleDeg: p.hyzerAngleDeg,
+    windHeadingDeg: p.windHeadingDeg === 180 ? 180 : 0,
+    windSpeedMps: p.windSpeedMps,
+    previewFlight: p.previewFlight,
+  };
+}
 export function loadPreferences() {
   try {
-    return readPreferences(localStorage.getItem(key));
+    return demoPreferences(readPreferences(localStorage.getItem(key)));
   } catch {
     return { ...defaults };
   }

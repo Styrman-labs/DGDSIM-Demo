@@ -1,7 +1,7 @@
 import { BackSide, Vector3 } from 'three';
 
-export const FOG_COLOR = '#edd5bf';
-export const SUN = new Vector3(1, 0.282, -0.32).normalize();
+export const FOG_COLOR = '#eedcc6';
+export const SUN = new Vector3(1, 0.335, -0.37).normalize();
 
 // Directional sky, evaluated in display space. Cloud parallax comes from
 // projecting rays onto two horizontal layers rather than a scrolling map.
@@ -46,15 +46,19 @@ const fragment = /* glsl */ `
     float r=distance(d,sun);
     float warm=exp(-2.2*r);
     vec3 horizon=mix(vec3(.86,.82,.8),vec3(1.,.72,.46),warm);
-    vec3 sky=mix(horizon,vec3(.24,.50,.66),smoothstep(.0,.46,h));
-    sky=mix(sky,vec3(.085,.245,.44),smoothstep(.43,1.,h));
+    vec3 sky=mix(horizon,vec3(.235,.52,.71),smoothstep(.0,.46,h));
+    sky=mix(sky,vec3(.067,.214,.42),smoothstep(.43,1.,h));
     vec2 st=d.xz/(h+.028);
     float n=fbm(st*vec2(1.4,.65)+7.);
     float w=fbm(vec2(st.x*2.7,st.y*.82)+n*.7);
-    float mask=smoothstep(.47,.67,n*.68+w*.32)*smoothstep(.03,.24,h);
+    float density=n*.64+w*.36;
+    float mask=smoothstep(.485,.62,density)*smoothstep(.03,.22,h);
+    float rim=smoothstep(.46,.51,density)*(1.-smoothstep(.51,.61,density));
     vec3 cloud=mix(vec3(1.,.89,.78),vec3(.67,.66,.72),smoothstep(.42,.74,n));
     cloud+=vec3(.26,.12,.02)*warm;
     sky=mix(sky,cloud,mask*.94);
+    sky+=vec3(.16,.095,.044)*rim*smoothstep(.06,.3,h);
+    sky+=vec3(1.,.73,.54)*pow(1.-smoothstep(0.,.26,h),4.)*.055;
     sky+=vec3(1.,.55,.14)*(.37*exp(-5.*r)+.26*exp(-19.*r));
     sky+=vec3(.8,.72,.44)*exp(-45.*r);
     sky=mix(sky,vec3(1.,1.,.91),1.-smoothstep(.023,.026,r));

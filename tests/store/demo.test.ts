@@ -29,7 +29,7 @@ describe('Guest demo', () => {
     expect(state.storageAvailable).toBe(false);
     expect(state.trajectories[0]?.totalDistanceM).toBeGreaterThan(0);
   });
-  it('restores a custom disc, camera, wind and grip, excluding runtime data', () => {
+  it('restores only visible demo options and ignores stale hidden overrides', () => {
     const data = new Map<string, string>();
     vi.stubGlobal('localStorage', {
       getItem: (k: string) => data.get(k),
@@ -44,7 +44,8 @@ describe('Guest demo', () => {
       cameraMode: 'follow' as const,
     };
     expect(savePreferences({ ...useAppStore.getState(), ...input })).toBe(true);
-    expect(loadPreferences()).toEqual(input);
+    expect(readPreferences(data.get(key)!)).toEqual(input);
+    expect(loadPreferences()).toEqual({ ...defaults, velocityMps: 27, windSpeedMps: 4 });
     expect(Object.keys(JSON.parse(data.get(key)!)).sort()).toEqual(Object.keys(defaults).sort());
   });
   it('ignores malformed and out-of-range data', () => {

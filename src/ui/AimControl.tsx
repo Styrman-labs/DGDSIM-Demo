@@ -1,44 +1,37 @@
 import { limits } from '@/lib/preferences';
-import { basketMiss, HOLE_M, landingSurface } from '@/scene/course';
 import { useAppStore } from '@/store/app-store';
 
-export function AimControl({ show3D, open }: { show3D: boolean; open: boolean }) {
+export function AimControl() {
   const aim = useAppStore((s) => s.aimDeg);
-  const setThrow = useAppStore((s) => s.setThrow);
-  const active = useAppStore((s) => s.isAnimating);
-  const landed = useAppStore((s) => s.isLanded);
-  const result = useAppStore((s) => s.trajectories[0])!;
+  const set = useAppStore((s) => s.setThrow);
   const [min, max] = limits.aimDeg;
   const change = (a: number) =>
-    setThrow({ aimDeg: Math.min(max, Math.max(min, Math.round(a * 10) / 10)) });
+    set({ aimDeg: Math.min(max, Math.max(min, Math.round(a * 10) / 10)) });
   const direction =
     aim === 0 ? 'Straight' : Math.abs(aim).toFixed(1) + '° ' + (aim < 0 ? 'left' : 'right');
-  const miss = basketMiss(result.landingPoint);
-  if (active) return null;
-
   return (
-    <div
-      className={
-        'aim-panel panel-glass absolute left-1/2 -translate-x-1/2 rounded-xl text-zinc-100 p-2 text-xs tabular w-72 max-w-[94vw] ' +
-        (open ? 'max-[900px]:hidden' : '')
-      }
-    >
-      <div className="flex items-center justify-between px-1">
-        <label htmlFor="aim-angle" className="font-semibold">
-          Aim <span className="text-amber-300 ml-1">{direction}</span>
-        </label>
-        <button className="text-emerald-300 hover:text-white py-1 px-2" onClick={() => change(0)}>
-          Center on basket
+    <div className="aim-panel">
+      <div className="readout">
+        <label htmlFor="aim-angle">Aim</label>
+        <button title="Center on basket" aria-label="Center on basket" onClick={() => change(0)}>
+          {direction}{' '}
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            aria-hidden="true"
+          >
+            <circle cx="10" cy="10" r="6" />
+            <path d="M10 0v7m0 6v7M0 10h7m6 0h7" />
+          </svg>
         </button>
       </div>
-      <div className="flex items-center gap-2">
-        <button
-          className="seg-btn w-10 h-8"
-          disabled={aim <= min}
-          aria-label="Aim left"
-          onClick={() => change(aim - 0.5)}
-        >
-          ◀
+      <div className="aim-track">
+        <button disabled={aim <= min} aria-label="Aim left" onClick={() => change(aim - 0.5)}>
+          ‹
         </button>
         <input
           id="aim-angle"
@@ -49,33 +42,11 @@ export function AimControl({ show3D, open }: { show3D: boolean; open: boolean })
           max={max}
           step={0.1}
           value={aim}
-          disabled={active}
           onChange={(e) => change(e.target.valueAsNumber)}
         />
-        <button
-          className="seg-btn w-10 h-8"
-          disabled={aim >= max}
-          aria-label="Aim right"
-          onClick={() => change(aim + 0.5)}
-        >
-          ▶
+        <button disabled={aim >= max} aria-label="Aim right" onClick={() => change(aim + 0.5)}>
+          ›
         </button>
-      </div>
-      <div className="text-center text-[11px] mt-1" role="status">
-        {landed ? (
-          <>
-            <strong className="text-emerald-300">{result.totalDistanceM.toFixed(1)} m carry</strong>
-            {' · '}
-            {miss.distance.toFixed(1)} m to basket
-            <div className="text-zinc-200">
-              {landingSurface(result.landingPoint)} · {miss.description}
-            </div>
-          </>
-        ) : (
-          <>
-            Tap the {show3D ? 'fairway' : 'overhead plot'} to aim · Basket {HOLE_M} m
-          </>
-        )}
       </div>
     </div>
   );

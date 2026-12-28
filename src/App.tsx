@@ -1,8 +1,6 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { FlightChart } from '@/scene/FlightChart';
-import { AimControl } from '@/ui/AimControl';
 import { MainPanel } from '@/ui/MainPanel';
-import { SimControls } from '@/ui/SimControls';
 import { ResultsPanel } from '@/ui/ResultsPanel';
 import { HelpOverlay } from '@/ui/HelpOverlay';
 
@@ -18,87 +16,60 @@ function supportsWebGL() {
 }
 const show3D = supportsWebGL();
 const compact = window.matchMedia('(width < 900px)');
-type Overlay = 'controls' | 'results' | 'scene';
-function initialOverlay(): Overlay {
-  return compact.matches ? 'scene' : 'controls';
-}
 
 function App() {
-  // The desktop panels would cover each other and the entire tee on a phone.
-  const [overlay, setOverlay] = useState(initialOverlay);
+  const [controls, setControls] = useState(!compact.matches);
+  const [help, setHelp] = useState(false);
   useEffect(() => {
-    const resize = () => setOverlay(initialOverlay());
+    const resize = () => setControls(!compact.matches);
     compact.addEventListener('change', resize);
     return () => compact.removeEventListener('change', resize);
   }, []);
 
-  const [showHelp, setShowHelp] = useState(false);
-
   return (
-    <div className="flex h-dvh w-screen overflow-hidden bg-zinc-950 relative">
-      <div className="flex-1 min-w-0 relative">
-        {show3D ? (
-          <Suspense
-            fallback={
-              <div className="grid h-full place-items-center text-emerald-200">
-                Loading Fjällvik…
-              </div>
-            }
-          >
-            <Scene />
-          </Suspense>
-        ) : (
-          <FlightChart />
-        )}
-
-        <div className="absolute top-4 left-4 select-none pointer-events-none">
-          <div className="text-xl font-extrabold tracking-tight leading-none text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)]">
-            DGDSIM
-          </div>
-          <div className="text-[9px] font-semibold mt-1 tracking-[0.3em] uppercase text-white/50 drop-shadow">
-            Fjällvik · Flight demo
-          </div>
-        </div>
-      </div>
-
-      <AimControl show3D={show3D} open={overlay !== 'scene'} />
-      <MainPanel
-        onToggleHelp={() => setShowHelp((s) => !s)}
-        isOpen={overlay === 'controls'}
-        setIsOpen={(open) => setOverlay(open ? 'controls' : 'scene')}
-        onSimulate={() => {
-          if (compact.matches) setOverlay('scene');
-        }}
-      />
-
-      <div className="absolute bottom-4 left-4 z-10 pointer-events-none">
-        <div
-          className={
-            overlay === 'results'
-              ? 'mb-2 max-h-[75dvh] overflow-y-auto pointer-events-auto'
-              : 'max-[900px]:hidden'
+    <main
+      className="relative h-dvh w-screen overflow-hidden bg-[#102322] text-white"
+      data-controls={controls}
+      data-view={show3D ? 'course' : 'plot'}
+    >
+      {show3D ? (
+        <Suspense
+          fallback={
+            <div className="grid h-full place-items-center text-amber-100">Loading Fjällvik…</div>
           }
         >
-          <ResultsPanel show3D={show3D} />
-        </div>
-        {overlay !== 'controls' && (
-          <button
-            className="min-[900px]:hidden panel-glass rounded-xl px-4 py-3 text-white text-xs pointer-events-auto"
-            aria-expanded={overlay === 'results'}
-            onClick={() => setOverlay(overlay === 'results' ? 'scene' : 'results')}
-          >
-            {overlay === 'results' ? 'Hide results' : 'Results'}
-          </button>
-        )}
-      </div>
-      {overlay === 'scene' && (
-        <div className="absolute bottom-4 right-4">
-          <SimControls />
-        </div>
+          <Scene />
+        </Suspense>
+      ) : (
+        <FlightChart />
       )}
-
-      {showHelp && <HelpOverlay show3D={show3D} onClose={() => setShowHelp(false)} />}
-    </div>
+      <header className="wordmark">
+        <svg viewBox="0 0 46 36" width="46" height="36" fill="none" aria-hidden="true">
+          <circle cx="27" cy="12" r="10" fill="#ffb745" />
+          <path d="M1 30 14 12 23 23 28 17 42 30" stroke="#142b2e" strokeWidth="7" />
+          <path d="M1 30 14 12 23 23 28 17 42 30" stroke="white" strokeWidth="3.1" />
+          <path d="M12 32Q24 28 45 32Q27 31 12 34Z" fill="#ffb745" />
+        </svg>
+        <div>
+          <h1>DGDSIM</h1>
+          <p>
+            Fjällvik <span>·</span> 150 m
+          </p>
+        </div>
+        <button title="How to use the simulator" aria-label="Help" onClick={() => setHelp(true)}>
+          ?
+        </button>
+      </header>
+      <MainPanel
+        isOpen={controls}
+        setIsOpen={setControls}
+        onSimulate={() => {
+          if (compact.matches) setControls(false);
+        }}
+      />
+      <ResultsPanel show3D={show3D} />
+      {help && <HelpOverlay show3D={show3D} onClose={() => setHelp(false)} />}
+    </main>
   );
 }
 

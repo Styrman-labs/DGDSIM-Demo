@@ -6,6 +6,7 @@ import {
   MeshStandardMaterial,
   SphereGeometry,
   Vector3,
+  type Quaternion,
   TubeGeometry,
   CatmullRomCurve3,
   BoxGeometry,
@@ -15,6 +16,7 @@ import {
   ShaderMaterial,
 } from 'three';
 import type { ThrowType } from '@/physics/types';
+import { athlete } from '../lib/height';
 import { delivery, RELEASE, TEE_SURFACE, type Footwork } from './kinematics';
 import { throwerMirror } from './throwerPose';
 import { getDiscGeometry } from './environment/discGeometry';
@@ -195,7 +197,7 @@ export function createAthlete() {
         [0.132, 0.099, 0.085],
         [0.187, 0.099, 0.085, -0.004],
         [0.226, 0.074, 0.069, -0.01],
-        [0.244, 0.031, 0.034, -0.012],
+        [athlete.crown, 0.031, 0.034, -0.012],
       ],
       32,
     ),
@@ -471,8 +473,16 @@ export function createAthlete() {
     bone.scale.y = direction.length();
     bone.quaternion.setFromUnitVectors(up, direction.normalize());
   }
-  function pose(type: ThrowType, t: number, height: number, roll: number, style?: Footwork) {
-    const p = delivery(type, t, height, style);
+  function pose(
+    type: ThrowType,
+    t: number,
+    height: number | undefined,
+    tilt: number | Quaternion,
+    style?: Footwork,
+  ) {
+    if (typeof tilt === 'number') disc.rotation.set(tilt, 0, 0);
+    else disc.quaternion.copy(tilt);
+    const p = delivery(type, t, height, style, disc.quaternion);
     root.position.y = TEE_SURFACE;
     root.scale.z = throwerMirror(type);
     hips.position.copy(p.pelvis);
@@ -495,7 +505,7 @@ export function createAthlete() {
           new Vector3(1, 0, 0),
           wrist.clone().sub(elbow).normalize(),
         );
-      else arm.hand.rotation.set(roll, 0.83, 0);
+      else arm.hand.quaternion.setFromAxisAngle(up, 0.83).premultiply(disc.quaternion);
       align(leg.thigh, k.hip, k.knee);
       align(leg.calf, k.knee, k.ankle);
       leg.shadow.position.set(
@@ -509,7 +519,6 @@ export function createAthlete() {
       leg.foot.rotation.set(0, k.footYaw, k.tilt, 'YXZ');
     }
     disc.position.copy(p.held);
-    disc.rotation.x = roll;
     disc.visible = t < RELEASE;
   }
   return {
